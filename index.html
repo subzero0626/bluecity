@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>BlueCity MVP</title>
+    <title>Blue City</title>
     <link rel="stylesheet" href="./styles.css" />
     <script
       type="module"
@@ -16,27 +16,29 @@
         <span class="brand__dot" aria-hidden="true"></span>
         <strong>BLUE CITY</strong>
       </div>
-      <div class="topbar__status" aria-label="표시 스타일(고정 라벨)">
-        <span class="chip chip--label" role="note" title="고정 스타일 라벨 · 클릭 불가">2.5D 고정 사선</span>
-        <span class="chip chip--label" role="note" title="고정 스타일 라벨 · 클릭 불가">로우폴리 스타일</span>
+      <div class="topbar__status" aria-label="화면 스타일">
+        <span class="chip chip--label" role="note" title="고정된 사선 시점">고정 사선</span>
+        <span class="chip chip--label" role="note" title="단색 면으로 된 형태">단색 면</span>
         <span id="modeChip" class="chip chip--mode">도로 그리기</span>
       </div>
     </header>
 
-    <aside class="hud panel" aria-label="조작 패널">
+    <aside class="hud panel is-collapsed" aria-label="도시 패널">
       <div class="hud__head">
-        <h1>도시 골격 MVP</h1>
-        <button id="hudToggleBtn" class="btn btn--ghost btn--tiny" type="button" aria-expanded="true">접기</button>
+        <h1>내 도시</h1>
+        <button id="hudToggleBtn" class="btn btn--ghost btn--tiny" type="button" aria-expanded="false">펼치기</button>
       </div>
-      <p class="panel__hint">좌클릭 드래그로 도로를 그리고 목표를 채우세요.</p>
 
       <div id="hudBody" class="hud__body">
+        <p class="panel__hint">드래그로 길을 그리면, 옆에 건물이 생깁니다.</p>
+        <p id="modeHint" class="mode-hint">좌클릭으로 도로 · 우클릭으로 이동 · 휠로 확대</p>
+
         <section class="hud-section">
-          <h2>진행 · <span id="stageLabel">1단계 · 골격</span></h2>
+          <h2>단계 · <span id="stageLabel">1단계 · 골격</span></h2>
           <div class="progress-stack" aria-live="polite">
             <div class="progress-row">
               <div class="progress-row__head">
-                <span title="드래그로 그린 도로 수">도로</span>
+                <span class="metric-name" title="드래그로 그린 도로 수"><i class="dot dot--road" aria-hidden="true"></i>도로</span>
                 <strong id="metricRoads">0 / 5</strong>
               </div>
               <div class="progress__track" aria-hidden="true">
@@ -45,7 +47,7 @@
             </div>
             <div class="progress-row">
               <div class="progress-row__head">
-                <span>건물</span>
+                <span class="metric-name"><i class="dot dot--building" aria-hidden="true"></i>건물</span>
                 <strong id="metricBuildings">0 / 10</strong>
               </div>
               <div class="progress__track" aria-hidden="true">
@@ -54,7 +56,7 @@
             </div>
             <div class="progress-row">
               <div class="progress-row__head">
-                <span>교차로</span>
+                <span class="metric-name"><i class="dot dot--cross" aria-hidden="true"></i>교차로</span>
                 <strong id="metricIntersections">0 / 2</strong>
               </div>
               <div class="progress__track" aria-hidden="true">
@@ -62,26 +64,26 @@
               </div>
             </div>
           </div>
-          <p id="metricSegments" class="segment-hint">세그먼트 0 · 교차 분할과 무관한 드래그 횟수로 집계</p>
-          <p id="metricGoal" class="goal-line">목표: 도로·건물·교차로 달성</p>
+          <p id="metricSegments" class="segment-hint">길 0 · 도로는 드래그 0회</p>
+          <p id="metricGoal" class="goal-line">채운 항목 0 / 3</p>
+          <p class="rule-line">각도 스냅 <strong>15°</strong> · 최소 도로 길이 <strong>12</strong></p>
         </section>
 
         <details class="hud-details">
-          <summary>조작 · 규칙</summary>
-          <p id="modeHint" class="mode-hint">좌클릭 드래그: 도로 · 우클릭: 카메라 · 휠: 줌 · Ctrl+Z: Undo</p>
+          <summary>그리는 법</summary>
           <ul class="hint-list">
-            <li>각도 스냅 <strong>15°</strong> · 최소 도로 길이 <strong>12</strong></li>
-            <li>교차 시 교차로 자동 · 도로 옆 건물 자동(3종)</li>
+            <li>길이 12 미만은 놓이지 않습니다. 교차하면 교차로가 생깁니다.</li>
+            <li>Ctrl+Z 로 한 걸음 되돌릴 수 있습니다.</li>
           </ul>
         </details>
 
         <details class="hud-details">
-          <summary>애셋 미리보기 (Kenney / Lucide)</summary>
+          <summary>도시 조각</summary>
           <div class="asset-strip" aria-label="외부 모델 미리보기">
             <div class="asset-card">
               <model-viewer
                 src="./assets/models/house/building-house.glb"
-                alt="Kenney suburban house"
+                alt="주택"
                 camera-controls
                 auto-rotate
                 rotation-per-second="20deg"
@@ -98,7 +100,7 @@
             <div class="asset-card">
               <model-viewer
                 src="./assets/models/tree-small/tree-small.glb"
-                alt="Kenney tree"
+                alt="나무"
                 camera-controls
                 auto-rotate
                 rotation-per-second="20deg"
@@ -115,7 +117,7 @@
             <div class="asset-card">
               <model-viewer
                 src="./assets/models/car/car-sedan.glb"
-                alt="Kenney sedan"
+                alt="자동차"
                 camera-controls
                 auto-rotate
                 rotation-per-second="25deg"
@@ -131,28 +133,28 @@
             </div>
           </div>
           <div class="swatch-row" aria-label="플랫 텍스처 스와치">
-            <div class="swatch" style="background-image:url('./assets/textures/flat-house.png')" title="house"></div>
-            <div class="swatch" style="background-image:url('./assets/textures/flat-market.png')" title="market"></div>
-            <div class="swatch" style="background-image:url('./assets/textures/flat-office.png')" title="office"></div>
-            <div class="swatch" style="background-image:url('./assets/textures/flat-park.png')" title="park"></div>
-            <div class="swatch" style="background-image:url('./assets/textures/flat-road.png')" title="road"></div>
-            <div class="swatch" style="background-image:url('./assets/textures/kenney-colormap.png')" title="kenney colormap"></div>
+            <div class="swatch" style="background-image:url('./assets/textures/flat-house.png')" title="주택"></div>
+            <div class="swatch" style="background-image:url('./assets/textures/flat-market.png')" title="상점"></div>
+            <div class="swatch" style="background-image:url('./assets/textures/flat-office.png')" title="사무실"></div>
+            <div class="swatch" style="background-image:url('./assets/textures/flat-park.png')" title="녹지"></div>
+            <div class="swatch" style="background-image:url('./assets/textures/flat-road.png')" title="도로"></div>
+            <div class="swatch" style="background-image:url('./assets/textures/kenney-colormap.png')" title="팔레트"></div>
           </div>
         </details>
 
         <section class="hud-section hud-section--actions">
-          <h2>저장 (최대 3슬롯)</h2>
+          <h2>보관 · 세 곳</h2>
           <label class="save-name-label" for="saveName">도시 이름</label>
-          <input id="saveName" class="save-name" type="text" maxlength="32" placeholder="예: 강변 마을" />
+          <input id="saveName" class="save-name" type="text" maxlength="32" placeholder="강변의 마을" />
           <div class="buttons">
             <button id="undoBtn" class="btn" type="button">
-              <img class="icon" src="./assets/icons/undo.svg" alt="" />Undo
+              <img class="icon" src="./assets/icons/undo.svg" alt="" />되돌리기
             </button>
             <button id="saveBtn" class="btn btn--primary" type="button">
               <img class="icon" src="./assets/icons/save.svg" alt="" />저장
             </button>
             <button id="clearBtn" class="btn btn--ghost" type="button">
-              <img class="icon" src="./assets/icons/clear.svg" alt="" />초기화
+              <img class="icon" src="./assets/icons/clear.svg" alt="" />비우기
             </button>
           </div>
           <p id="saveStatus" class="save-status" aria-live="polite"></p>
@@ -163,7 +165,7 @@
       </div>
     </aside>
 
-    <canvas id="cityCanvas" width="1400" height="900" aria-label="도시 월드 캔버스"></canvas>
+    <canvas id="cityCanvas" width="1400" height="900" aria-label="도시 캔버스"></canvas>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <script type="module" src="./src/main.js"></script>

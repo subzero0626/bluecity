@@ -15,6 +15,13 @@ await page.goto("http://127.0.0.1:8080/", { waitUntil: "networkidle0" });
 await page.evaluate(() => localStorage.clear());
 await page.reload({ waitUntil: "networkidle0" });
 
+const startedCollapsed = await page.evaluate(() =>
+  document.querySelector(".hud.panel").classList.contains("is-collapsed")
+);
+assert.equal(startedCollapsed, true);
+await page.click("#hudToggleBtn");
+await sleep(40);
+
 const hud = await page.evaluate(() => ({
   snap: document.body.innerText.includes("15°"),
   minLen: document.body.innerText.includes("12"),
