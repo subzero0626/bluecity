@@ -71,12 +71,6 @@ const textures = {
   road: null,
 };
 
-const TEXTURE_BY_TYPE = {
-  house: "house",
-  shop: "market",
-  tower: "office",
-};
-
 function loadTextures() {
   const entries = [
     ["groundTop", "./assets/textures/flat-ground-top.png"],
@@ -129,17 +123,17 @@ function setSaveStatus(message, isError = false) {
 function setModeUI(mode) {
   // idle | draw | pan
   if (mode === "draw") {
-    modeChipEl.textContent = "도로 드래그 중";
+    modeChipEl.textContent = "도로 그리는 중";
     modeChipEl.className = "chip chip--mode is-draw";
-    modeHintEl.textContent = "드래그를 놓으면 도로가 확정됩니다. (스냅 15° · 최소길이 12)";
+    modeHintEl.textContent = "손을 떼면 도로가 놓입니다.";
   } else if (mode === "pan") {
-    modeChipEl.textContent = "카메라 이동";
+    modeChipEl.textContent = "화면 이동";
     modeChipEl.className = "chip chip--mode is-pan";
-    modeHintEl.textContent = "우클릭 드래그로 카메라를 이동합니다.";
+    modeHintEl.textContent = "우클릭 드래그로 캔버스를 옮깁니다.";
   } else {
     modeChipEl.textContent = "도로 그리기";
     modeChipEl.className = "chip chip--mode";
-    modeHintEl.textContent = "좌클릭 드래그: 도로 생성 · 우클릭 드래그: 카메라 · 휠: 줌";
+    modeHintEl.textContent = "좌클릭으로 도로 · 우클릭으로 이동 · 휠로 확대";
   }
 }
 
@@ -154,7 +148,8 @@ function renderSaveList(newestId = null) {
   saveListEl.innerHTML = "";
   if (saves.length === 0) {
     const empty = document.createElement("li");
-    empty.textContent = "저장된 도시 없음";
+    empty.className = "save-empty";
+    empty.textContent = "아직 보관한 도시가 없습니다";
     saveListEl.appendChild(empty);
     return;
   }
@@ -179,14 +174,14 @@ function renderSaveList(newestId = null) {
     load.addEventListener("click", () => {
       const result = loadState(save.id);
       if (!result) {
-        setStatus("저장된 데이터가 없습니다.", "err");
+        setStatus("불러올 도시가 없습니다.", "err");
         setSaveStatus("불러오기 실패", true);
-        showToast("저장된 데이터 없음", "err");
+        showToast("불러올 도시가 없습니다", "err");
         return;
       }
       setStatus(`불러오기 완료 · ${result.name}`, "ok");
       setSaveStatus(`불러옴 · ${result.name}`);
-      showToast(`불러옴: ${result.name}`, "ok");
+      showToast(`불러옴 · ${result.name}`, "ok");
       refreshHud();
     });
     item.append(meta, load);
@@ -200,7 +195,7 @@ function refreshHud() {
   metricBuildings.textContent = `${progress.buildings} / ${progress.goals.buildings}`;
   metricIntersections.textContent = `${progress.intersections} / ${progress.goals.intersections}`;
   stageLabelEl.textContent = progress.stageLabel;
-  metricSegments.textContent = `세그먼트 ${progress.segments} · 도로 수치는 드래그 ${progress.roads}회 기준`;
+  metricSegments.textContent = `길 ${progress.segments} · 도로는 드래그 ${progress.roads}회`;
 
   fillProgressBar(
     barRoads,
@@ -229,13 +224,13 @@ function refreshHud() {
     Number(progress.buildingGoalMet) +
     Number(progress.intersectionGoalMet);
   if (progress.stageComplete && progress.isFinalStage) {
-    metricGoal.textContent = "최종 목표 달성! 대도시 골격 완성";
+    metricGoal.textContent = "도시의 골격이 완성되었습니다";
     metricGoal.className = "goal-line is-complete";
   } else if (progress.stageComplete && progress.nextStage) {
-    metricGoal.textContent = `단계 완료 · 다음: ${progress.nextStage.label}`;
+    metricGoal.textContent = `이 단계를 마쳤습니다 · 다음 ${progress.nextStage.label}`;
     metricGoal.className = "goal-line is-complete";
   } else {
-    metricGoal.textContent = `목표 진행 ${doneCount}/3 · 스냅 ${ROAD_RULES.snapDeg}° / 최소길이 ${ROAD_RULES.minLength}`;
+    metricGoal.textContent = `채운 항목 ${doneCount} / 3`;
     metricGoal.className = "goal-line";
   }
 
@@ -247,7 +242,7 @@ function maybeAdvanceStage() {
   const before = getProgress();
   if (!before.stageComplete || before.isFinalStage) {
     if (before.stageComplete && before.isFinalStage) {
-      showToast("최종 목표 달성!", "ok");
+      showToast("도시의 골격이 완성되었습니다", "ok");
     }
     return;
   }
@@ -255,8 +250,8 @@ function maybeAdvanceStage() {
   if (!next) {
     return;
   }
-  setStatus(`다음 목표 해금 · ${next.label}`, "ok");
-  showToast(`다음 목표: ${next.label}`, "ok");
+  setStatus(`다음 풍경 · ${next.label}`, "ok");
+  showToast(`다음 단계 · ${next.label}`, "ok");
   refreshHud();
 }
 
@@ -310,6 +305,122 @@ function shade(hex, factor) {
   return `rgb(${r},${g},${b})`;
 }
 
+function fillPoly(points, color) {
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i += 1) {
+    ctx.lineTo(points[i][0], points[i][1]);
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function drawGroundShadow(radiusX, radiusY) {
+  ctx.fillStyle = "rgba(72, 58, 40, 0.2)";
+  ctx.beginPath();
+  ctx.ellipse(0, radiusY * 0.65, radiusX, radiusY, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawWalls(halfW, halfD, wall, color) {
+  fillPoly(
+    [
+      [-halfW, -wall],
+      [0, halfD - wall],
+      [0, halfD],
+      [-halfW, 0],
+    ],
+    shade(color, 0.72)
+  );
+  fillPoly(
+    [
+      [halfW, -wall],
+      [0, halfD - wall],
+      [0, halfD],
+      [halfW, 0],
+    ],
+    shade(color, 0.9)
+  );
+}
+
+function drawHouse(b, pulse) {
+  const scale = camera.zoom * pulse;
+  const halfW = b.w * 0.5 * scale;
+  const halfD = b.h * 0.4 * scale;
+  const wall = Math.min(b.w, b.h) * 0.46 * scale;
+  const roof = wall * 1.25;
+  const overhang = 1.32;
+  drawGroundShadow(halfW * 1.45, halfD * 0.42);
+  drawWalls(halfW, halfD, wall, b.color);
+
+  const eL = [-halfW * overhang, -wall];
+  const eR = [halfW * overhang, -wall];
+  const eF = [0, halfD * overhang - wall];
+  const eB = [0, -halfD * overhang - wall];
+  const peak = [0, -wall - roof];
+  const roofDark = shade(b.color, 0.52);
+  const roofLight = shade(b.color, 0.68);
+  fillPoly([eB, eL, peak], roofDark);
+  fillPoly([eB, peak, eR], roofLight);
+  fillPoly([eF, peak, eL], roofDark);
+  fillPoly([eF, eR, peak], roofLight);
+
+  const chimneyW = Math.max(2.2, halfW * 0.16);
+  const chimneyH = roof * 0.42;
+  ctx.fillStyle = "#a68462";
+  ctx.fillRect(halfW * 0.22, peak[1] + roof * 0.18, chimneyW, chimneyH);
+}
+
+function drawShop(b, pulse) {
+  const scale = camera.zoom * pulse;
+  const halfW = b.w * 0.58 * scale;
+  const halfD = b.h * 0.46 * scale;
+  const wall = Math.min(b.w, b.h) * 0.34 * scale;
+  const rise = wall * 1.15;
+  const overhang = 1.24;
+  drawGroundShadow(halfW * 1.5, halfD * 0.4);
+  drawWalls(halfW, halfD, wall, b.color);
+
+  const eF = [0, halfD * overhang - wall + rise * 0.08];
+  const eR = [halfW * overhang, -wall - rise * 0.35];
+  const eB = [0, -halfD * overhang - wall - rise];
+  const eL = [-halfW * overhang, -wall - rise * 0.35];
+  fillPoly([eL, eB, eF], shade(b.color, 0.58));
+  fillPoly([eR, eF, eB], shade(b.color, 0.76));
+}
+
+function drawPine(spread) {
+  drawGroundShadow(spread * 0.78, spread * 0.24);
+  const trunkW = Math.max(1.6, spread * 0.14);
+  ctx.fillStyle = "#6b442c";
+  ctx.fillRect(-trunkW / 2, -spread * 0.08, trunkW, spread * 0.62);
+
+  const tiers = [
+    { top: -spread * 0.42, halfW: spread * 0.92, base: spread * 0.16, dark: "#245c30", light: "#3d8a46" },
+    { top: -spread * 0.86, halfW: spread * 0.66, base: -spread * 0.22, dark: "#2f7340", light: "#58a85e" },
+    { top: -spread * 1.24, halfW: spread * 0.38, base: -spread * 0.58, dark: "#3c8c4c", light: "#7ec87a" },
+  ];
+  for (const tier of tiers) {
+    fillPoly(
+      [
+        [0, tier.top],
+        [-tier.halfW, tier.base],
+        [0, tier.base + spread * 0.05],
+      ],
+      tier.dark
+    );
+    fillPoly(
+      [
+        [0, tier.top],
+        [tier.halfW, tier.base],
+        [0, tier.base + spread * 0.05],
+      ],
+      tier.light
+    );
+  }
+}
+
 function drawRoad(start, end, color = COLOR_ROAD, width = 10) {
   const s = worldToScreen(start, camera);
   const e = worldToScreen(end, camera);
@@ -324,55 +435,25 @@ function drawRoad(start, end, color = COLOR_ROAD, width = 10) {
 }
 
 function drawIsoBuilding(b, pulse) {
-  const scale = camera.zoom * pulse;
-  const halfW = b.w * 0.55 * scale;
-  const halfD = b.h * 0.45 * scale;
-  const height = Math.max(b.w, b.h) * 0.9 * scale;
-  const textureKey = TEXTURE_BY_TYPE[b.type] || "house";
-  const topFill = fillPatternOrColor(textures[textureKey], b.color);
-  const leftFill = shade(b.color, 0.78);
-  const rightFill = shade(b.color, 0.92);
-
-  ctx.beginPath();
-  ctx.moveTo(0, -halfD - height);
-  ctx.lineTo(halfW, -height);
-  ctx.lineTo(0, halfD - height);
-  ctx.lineTo(-halfW, -height);
-  ctx.closePath();
-  ctx.fillStyle = topFill;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(-halfW, -height);
-  ctx.lineTo(0, halfD - height);
-  ctx.lineTo(0, halfD);
-  ctx.lineTo(-halfW, 0);
-  ctx.closePath();
-  ctx.fillStyle = leftFill;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(halfW, -height);
-  ctx.lineTo(0, halfD - height);
-  ctx.lineTo(0, halfD);
-  ctx.lineTo(halfW, 0);
-  ctx.closePath();
-  ctx.fillStyle = rightFill;
-  ctx.fill();
+  if (b.type === "tower") {
+    drawPine(Math.max(b.w, b.h) * 0.62 * camera.zoom * pulse);
+    return;
+  }
+  if (b.type === "shop") {
+    drawShop(b, pulse);
+    return;
+  }
+  drawHouse(b, pulse);
 }
 
 function drawTreeNear(center, seed) {
   const scale = camera.zoom;
-  const ox = ((seed % 5) - 2) * 4 * scale;
-  const oy = ((seed % 3) - 1) * 3 * scale;
+  const side = seed % 2 === 0 ? -1 : 1;
+  const ox = side * 18 * scale;
+  const oy = ((seed % 3) - 1) * 5 * scale;
   ctx.save();
   ctx.translate(center.x + ox, center.y + oy);
-  ctx.fillStyle = shade("#8b5a2b", 0.95);
-  ctx.fillRect(-1.2 * scale, 0, 2.4 * scale, 5 * scale);
-  ctx.fillStyle = fillPatternOrColor(textures.park, "#68c56a");
-  ctx.beginPath();
-  ctx.arc(0, -2 * scale, 5.5 * scale, 0, Math.PI * 2);
-  ctx.fill();
+  drawPine(6.2 * scale);
   ctx.restore();
 }
 
@@ -391,21 +472,6 @@ function drawBuildings() {
     ctx.save();
     ctx.translate(center.x, center.y);
     drawIsoBuilding(b, pulse);
-    if (flashing) {
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
-      const scale = camera.zoom * pulse;
-      const halfW = b.w * 0.55 * scale;
-      const halfD = b.h * 0.45 * scale;
-      const height = Math.max(b.w, b.h) * 0.9 * scale;
-      ctx.beginPath();
-      ctx.moveTo(0, -halfD - height);
-      ctx.lineTo(halfW, -height);
-      ctx.lineTo(0, halfD - height);
-      ctx.lineTo(-halfW, -height);
-      ctx.closePath();
-      ctx.stroke();
-    }
     ctx.restore();
   }
 }
@@ -448,11 +514,11 @@ function getScreenPoint(event) {
 function performUndo() {
   const ok = undo();
   if (!ok) {
-    setStatus("되돌릴 작업이 없습니다.", "err");
-    showToast("되돌릴 작업이 없습니다", "err");
+    setStatus("되돌릴 길이 없습니다.", "err");
+    showToast("되돌릴 내용이 없습니다", "err");
   } else {
-    setStatus("마지막 작업을 되돌렸습니다.", "ok");
-    showToast("Undo 완료", "info");
+    setStatus("한 걸음 되돌렸습니다.", "ok");
+    showToast("되돌렸습니다", "info");
   }
   refreshHud();
 }
@@ -516,17 +582,17 @@ window.addEventListener("mouseup", (event) => {
   const result = addRoad(input.dragStartWorld, input.dragCurrentWorld);
   if (!result.ok) {
     dropLastHistory();
-    const msg = `도로 길이가 너무 짧습니다. (최소 ${ROAD_RULES.minLength}, 스냅 ${ROAD_RULES.snapDeg}°)`;
+    const msg = `도로 생성 실패 · 너무 짧습니다 (최소 ${ROAD_RULES.minLength})`;
     setStatus(msg, "err");
-    showToast("도로 생성 실패 · 너무 짧음", "err");
+    showToast("너무 짧아 도로가 놓이지 않았습니다", "err");
   } else if (result.buildingsAdded > 0) {
-    const msg = `도로 생성 · 건물 ${result.buildingsAdded}개 자동 배치`;
+    const msg = `도로 생성 · 건물 ${result.buildingsAdded}채`;
     setStatus(msg, "ok");
     showToast(msg, "ok");
   } else {
-    const msg = "도로 생성 · 건물 배치 공간 부족 (다른 각도/길이 시도)";
+    const msg = "도로 생성 · 건물이 설 자리가 없습니다";
     setStatus(msg, "info");
-    showToast("도로 생성 · 건물 공간 부족", "info");
+    showToast("도로 생성 · 건물 자리 부족", "info");
   }
 
   input.drawingRoad = false;
@@ -563,14 +629,14 @@ window.addEventListener("keydown", (event) => {
 saveBtn.addEventListener("click", () => {
   const result = saveState({ name: saveNameEl.value });
   if (!result.ok && result.reason === "empty_overwrite") {
-    setStatus("빈 월드는 기존 세이브를 덮어쓰지 않습니다.", "err");
-    setSaveStatus("저장 실패 · 빈 월드 덮어쓰기 차단", true);
-    showToast("저장 실패: 빈 월드는 덮어쓰지 않습니다", "err");
+    setStatus("빈 월드는 기존 도시를 덮지 않습니다.", "err");
+    setSaveStatus("저장 실패 · 빈 월드", true);
+    showToast("빈 월드는 덮어쓰지 않습니다", "err");
     return;
   }
-  setStatus(`로컬 저장 완료 · ${result.entry.name}`, "ok");
+  setStatus(`보관했습니다 · ${result.entry.name}`, "ok");
   setSaveStatus(`저장 완료 · ${result.entry.name}`);
-  showToast(`저장됨: ${result.entry.name}`, "ok");
+  showToast(`보관함 · ${result.entry.name}`, "ok");
   saveNameEl.value = "";
   renderSaveList(result.entry.id);
 });
@@ -578,9 +644,9 @@ saveBtn.addEventListener("click", () => {
 clearBtn.addEventListener("click", () => {
   pushHistory();
   resetState();
-  setStatus("초기화 완료 (Undo로 복구 가능)", "info");
+  setStatus("도시를 비웠습니다. 되돌리기로 복구할 수 있습니다.", "info");
   setSaveStatus("");
-  showToast("월드 초기화", "info");
+  showToast("도시를 비웠습니다", "info");
   refreshHud();
 });
 
@@ -595,7 +661,7 @@ hudToggleBtn.addEventListener("click", () => {
 });
 
 setModeUI("idle");
-setStatus(`준비 완료 · 스냅 ${ROAD_RULES.snapDeg}° / 최소길이 ${ROAD_RULES.minLength}`, "info");
+setStatus("빈 캔버스입니다. 드래그로 도로를 그려 보세요.", "info");
 refreshHud();
 loadTextures().then(() => {
   draw();
