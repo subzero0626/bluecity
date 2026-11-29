@@ -49,7 +49,7 @@ clearAll();
   assert.equal(blocked.reason, "empty_overwrite");
 
   const stillThere = loadState();
-  assert.equal(stillThere, true);
+  assert.equal(stillThere.ok, true);
   assert.ok(state.roads.length > 0, "existing save must remain");
 }
 

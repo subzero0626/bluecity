@@ -5,7 +5,7 @@ import {
   sampleAlongLine,
   segmentIntersection,
 } from "./geometry.js";
-import { nextId, state } from "./state.js";
+import { nextId, recordRoadStroke, state } from "./state.js";
 
 const ROAD_HALF_WIDTH = 6;
 const BUILDING_CLEARANCE = 12;
@@ -171,10 +171,11 @@ export function addRoad(start, end) {
     end: { ...end },
   };
   state.roads.push(road);
+  recordRoadStroke();
 
   // Spawn against original geometry before intersection splits rewrite the road list.
   const buildingsAdded = spawnBuildingsForRoad(road);
   recomputeIntersections();
 
-  return { ok: true, buildingsAdded };
+  return { ok: true, buildingsAdded, strokes: state.roadStrokes, segments: state.roads.length };
 }

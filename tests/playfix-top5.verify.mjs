@@ -18,8 +18,10 @@ globalThis.localStorage = {
 };
 
 const {
+  advanceGoalStage,
   canUndo,
   getProgress,
+  listSaves,
   loadState,
   pushHistory,
   resetState,
@@ -53,7 +55,7 @@ check("1) empty world does not overwrite existing save", () => {
   const blocked = saveState();
   assert.equal(blocked.ok, false);
   assert.equal(blocked.reason, "empty_overwrite");
-  assert.equal(loadState(), true);
+  assert.equal(loadState().ok, true);
   assert.ok(state.roads.length > 0);
 });
 
@@ -80,7 +82,9 @@ check("4) progress metrics expose goals", () => {
   addRoad({ x: 0, y: 0 }, { x: 80, y: 0 });
   addRoad({ x: 20, y: -40 }, { x: 20, y: 40 });
   const progress = getProgress();
-  assert.ok(progress.roads >= 2);
+  // Crossing splits segments, but road metric stays at drag stroke count.
+  assert.equal(progress.roads, 2);
+  assert.ok(progress.segments >= 2);
   assert.ok(progress.buildings >= 1);
   assert.equal(progress.goals.roads, 5);
   assert.equal(progress.goals.buildings, 10);
@@ -154,6 +158,59 @@ check("8) Kenney/Lucide assets are vendored", () => {
   assert.match(html, /model-viewer/);
   assert.match(html, /assets\/icons\/undo\.svg/);
   assert.match(html, /building-house\.glb/);
+});
+
+check("9) Top5: next stage, labels, saves, stroke count", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(html, /chip--label/);
+  assert.match(html, /role="note"/);
+  assert.match(html, /hudToggleBtn/);
+  assert.match(html, /id="saveName"/);
+  assert.match(html, /id="saveList"/);
+  assert.match(html, /id="stageLabel"/);
+  assert.match(css, /pointer-events:\s*none/);
+  assert.match(css, /\.hud\.panel\.is-collapsed/);
+
+  clearAll();
+  addRoad({ x: 0, y: 0 }, { x: 100, y: 0 });
+  addRoad({ x: 40, y: -50 }, { x: 40, y: 50 });
+  assert.equal(getProgress().roads, 2);
+  assert.ok(getProgress().segments > 2, "crossing should create more segments than strokes");
+
+  state.roadStrokes = 5;
+  while (state.buildings.length < 10) {
+    state.buildings.push({
+      id: `t-${state.buildings.length}`,
+      type: "house",
+      center: { x: state.buildings.length, y: 0 },
+      w: 4,
+      h: 4,
+      color: "#ef8a5a",
+      spawnedAt: Date.now(),
+    });
+  }
+  while (state.intersections.length < 2) {
+    state.intersections.push({
+      id: `ix-${state.intersections.length}`,
+      point: { x: state.intersections.length, y: 0 },
+      roadIds: [],
+    });
+  }
+  assert.equal(getProgress().stageComplete, true);
+  const next = advanceGoalStage();
+  assert.ok(next);
+  assert.match(next.label, /2단계/);
+  assert.equal(getProgress().goals.roads, 10);
+
+  clearAll();
+  addRoad({ x: 0, y: 0 }, { x: 60, y: 0 });
+  const saved = saveState({ name: "테스트 마을" });
+  assert.equal(saved.ok, true);
+  assert.equal(listSaves()[0].name, "테스트 마을");
+  resetState();
+  assert.equal(loadState(saved.entry.id).ok, true);
+  assert.equal(state.roadStrokes, 1);
 });
 
 const failed = results.filter((r) => !r.ok);

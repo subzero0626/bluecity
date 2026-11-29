@@ -1,9 +1,11 @@
 import { addRoad, ROAD_RULES } from "./city.js";
 import { quantizeDirection, screenToWorld, worldToScreen } from "./geometry.js";
 import {
+  advanceGoalStage,
   canUndo,
   dropLastHistory,
   getProgress,
+  listSaves,
   loadState,
   pushHistory,
   resetState,
@@ -18,18 +20,23 @@ const statusEl = document.getElementById("status");
 const saveStatusEl = document.getElementById("saveStatus");
 const toastEl = document.getElementById("toast");
 const saveBtn = document.getElementById("saveBtn");
-const loadBtn = document.getElementById("loadBtn");
 const clearBtn = document.getElementById("clearBtn");
 const undoBtn = document.getElementById("undoBtn");
+const saveNameEl = document.getElementById("saveName");
+const saveListEl = document.getElementById("saveList");
 const metricRoads = document.getElementById("metricRoads");
 const metricBuildings = document.getElementById("metricBuildings");
 const metricIntersections = document.getElementById("metricIntersections");
 const metricGoal = document.getElementById("metricGoal");
+const metricSegments = document.getElementById("metricSegments");
+const stageLabelEl = document.getElementById("stageLabel");
 const barRoads = document.getElementById("barRoads");
 const barBuildings = document.getElementById("barBuildings");
 const barIntersections = document.getElementById("barIntersections");
 const modeChipEl = document.getElementById("modeChip");
 const modeHintEl = document.getElementById("modeHint");
+const hudEl = document.querySelector(".hud.panel");
+const hudToggleBtn = document.getElementById("hudToggleBtn");
 
 const camera = {
   offsetX: canvas.width * 0.5,
@@ -142,11 +149,58 @@ function fillProgressBar(barEl, rowEl, value, goal, met) {
   rowEl.classList.toggle("is-complete", met);
 }
 
+function renderSaveList(newestId = null) {
+  const saves = listSaves();
+  saveListEl.innerHTML = "";
+  if (saves.length === 0) {
+    const empty = document.createElement("li");
+    empty.textContent = "저장된 도시 없음";
+    saveListEl.appendChild(empty);
+    return;
+  }
+
+  saves.forEach((save) => {
+    const item = document.createElement("li");
+    if (newestId && save.id === newestId) {
+      item.classList.add("is-newest");
+    }
+    const meta = document.createElement("div");
+    meta.className = "save-meta";
+    const title = document.createElement("strong");
+    title.textContent = save.name;
+    const time = document.createElement("span");
+    time.textContent = save.time || "";
+    meta.append(title, time);
+
+    const load = document.createElement("button");
+    load.type = "button";
+    load.className = "btn";
+    load.innerHTML = `<img class="icon" src="./assets/icons/load.svg" alt="" />불러오기`;
+    load.addEventListener("click", () => {
+      const result = loadState(save.id);
+      if (!result) {
+        setStatus("저장된 데이터가 없습니다.", "err");
+        setSaveStatus("불러오기 실패", true);
+        showToast("저장된 데이터 없음", "err");
+        return;
+      }
+      setStatus(`불러오기 완료 · ${result.name}`, "ok");
+      setSaveStatus(`불러옴 · ${result.name}`);
+      showToast(`불러옴: ${result.name}`, "ok");
+      refreshHud();
+    });
+    item.append(meta, load);
+    saveListEl.appendChild(item);
+  });
+}
+
 function refreshHud() {
   const progress = getProgress();
   metricRoads.textContent = `${progress.roads} / ${progress.goals.roads}`;
   metricBuildings.textContent = `${progress.buildings} / ${progress.goals.buildings}`;
   metricIntersections.textContent = `${progress.intersections} / ${progress.goals.intersections}`;
+  stageLabelEl.textContent = progress.stageLabel;
+  metricSegments.textContent = `세그먼트 ${progress.segments} · 도로 수치는 드래그 ${progress.roads}회 기준`;
 
   fillProgressBar(
     barRoads,
@@ -174,8 +228,11 @@ function refreshHud() {
     Number(progress.roadGoalMet) +
     Number(progress.buildingGoalMet) +
     Number(progress.intersectionGoalMet);
-  if (doneCount === 3) {
-    metricGoal.textContent = "목표 달성! 도시 골격이 준비되었습니다.";
+  if (progress.stageComplete && progress.isFinalStage) {
+    metricGoal.textContent = "최종 목표 달성! 대도시 골격 완성";
+    metricGoal.className = "goal-line is-complete";
+  } else if (progress.stageComplete && progress.nextStage) {
+    metricGoal.textContent = `단계 완료 · 다음: ${progress.nextStage.label}`;
     metricGoal.className = "goal-line is-complete";
   } else {
     metricGoal.textContent = `목표 진행 ${doneCount}/3 · 스냅 ${ROAD_RULES.snapDeg}° / 최소길이 ${ROAD_RULES.minLength}`;
@@ -183,6 +240,24 @@ function refreshHud() {
   }
 
   undoBtn.disabled = !canUndo();
+  renderSaveList();
+}
+
+function maybeAdvanceStage() {
+  const before = getProgress();
+  if (!before.stageComplete || before.isFinalStage) {
+    if (before.stageComplete && before.isFinalStage) {
+      showToast("최종 목표 달성!", "ok");
+    }
+    return;
+  }
+  const next = advanceGoalStage();
+  if (!next) {
+    return;
+  }
+  setStatus(`다음 목표 해금 · ${next.label}`, "ok");
+  showToast(`다음 목표: ${next.label}`, "ok");
+  refreshHud();
 }
 
 function resizeCanvasToDisplaySize() {
@@ -459,11 +534,7 @@ window.addEventListener("mouseup", (event) => {
   input.dragCurrentWorld = null;
   setModeUI("idle");
   refreshHud();
-
-  const progress = getProgress();
-  if (progress.roadGoalMet && progress.buildingGoalMet && progress.intersectionGoalMet) {
-    showToast("목표 달성! 도시 골격 준비 완료", "ok");
-  }
+  maybeAdvanceStage();
 });
 
 canvas.addEventListener(
@@ -490,24 +561,18 @@ window.addEventListener("keydown", (event) => {
 });
 
 saveBtn.addEventListener("click", () => {
-  const result = saveState();
+  const result = saveState({ name: saveNameEl.value });
   if (!result.ok && result.reason === "empty_overwrite") {
     setStatus("빈 월드는 기존 세이브를 덮어쓰지 않습니다.", "err");
     setSaveStatus("저장 실패 · 빈 월드 덮어쓰기 차단", true);
     showToast("저장 실패: 빈 월드는 덮어쓰지 않습니다", "err");
     return;
   }
-  setStatus("로컬 저장 완료", "ok");
-  setSaveStatus("저장 완료 · localStorage");
-  showToast("저장됨", "ok");
-});
-
-loadBtn.addEventListener("click", () => {
-  const ok = loadState();
-  setStatus(ok ? "불러오기 완료" : "저장된 데이터가 없습니다.", ok ? "ok" : "err");
-  setSaveStatus(ok ? "불러오기 완료" : "저장된 데이터 없음", !ok);
-  showToast(ok ? "불러오기 완료" : "저장된 데이터 없음", ok ? "ok" : "err");
-  refreshHud();
+  setStatus(`로컬 저장 완료 · ${result.entry.name}`, "ok");
+  setSaveStatus(`저장 완료 · ${result.entry.name}`);
+  showToast(`저장됨: ${result.entry.name}`, "ok");
+  saveNameEl.value = "";
+  renderSaveList(result.entry.id);
 });
 
 clearBtn.addEventListener("click", () => {
@@ -521,6 +586,12 @@ clearBtn.addEventListener("click", () => {
 
 undoBtn.addEventListener("click", () => {
   performUndo();
+});
+
+hudToggleBtn.addEventListener("click", () => {
+  const collapsed = hudEl.classList.toggle("is-collapsed");
+  hudToggleBtn.textContent = collapsed ? "펼치기" : "접기";
+  hudToggleBtn.setAttribute("aria-expanded", String(!collapsed));
 });
 
 setModeUI("idle");

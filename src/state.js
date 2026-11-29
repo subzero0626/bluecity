@@ -1,10 +1,21 @@
-const STORAGE_KEY = "bluecity-mvp-save-v1";
+const LEGACY_STORAGE_KEY = "bluecity-mvp-save-v1";
+const SLOTS_STORAGE_KEY = "bluecity-mvp-saves-v2";
 const HISTORY_LIMIT = 40;
+const MAX_SLOTS = 3;
+
+export const GOAL_STAGES = [
+  { roads: 5, buildings: 10, intersections: 2, label: "1단계 · 골격" },
+  { roads: 10, buildings: 20, intersections: 5, label: "2단계 · 확장" },
+  { roads: 20, buildings: 40, intersections: 10, label: "3단계 · 대도시" },
+];
 
 export const state = {
   roads: [],
   intersections: [],
   buildings: [],
+  // Player-facing road count = successful drag strokes (not post-split segments).
+  roadStrokes: 0,
+  goalStage: 0,
 };
 
 let idSeed = 1;
@@ -20,7 +31,8 @@ export function isWorldEmpty() {
   return (
     state.roads.length === 0 &&
     state.intersections.length === 0 &&
-    state.buildings.length === 0
+    state.buildings.length === 0 &&
+    state.roadStrokes === 0
   );
 }
 
@@ -28,6 +40,12 @@ export function resetState() {
   state.roads.length = 0;
   state.intersections.length = 0;
   state.buildings.length = 0;
+  state.roadStrokes = 0;
+  state.goalStage = 0;
+}
+
+export function recordRoadStroke() {
+  state.roadStrokes += 1;
 }
 
 export function snapshotState() {
@@ -35,6 +53,8 @@ export function snapshotState() {
     roads: structuredClone(state.roads),
     intersections: structuredClone(state.intersections),
     buildings: structuredClone(state.buildings),
+    roadStrokes: state.roadStrokes,
+    goalStage: state.goalStage,
     idSeed,
   };
 }
@@ -44,6 +64,8 @@ export function restoreSnapshot(snapshot) {
   state.roads.push(...(snapshot.roads ?? []));
   state.intersections.push(...(snapshot.intersections ?? []));
   state.buildings.push(...(snapshot.buildings ?? []));
+  state.roadStrokes = snapshot.roadStrokes ?? snapshot.roads?.length ?? 0;
+  state.goalStage = snapshot.goalStage ?? 0;
   idSeed = snapshot.idSeed ?? 1;
 }
 
@@ -79,42 +101,135 @@ export function undo() {
   return true;
 }
 
-export function saveState() {
-  if (isWorldEmpty() && localStorage.getItem(STORAGE_KEY) != null) {
+function readSlotsRaw() {
+  const raw = localStorage.getItem(SLOTS_STORAGE_KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+      /* fall through */
+    }
+  }
+
+  const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+  if (!legacy) {
+    return [];
+  }
+  try {
+    const payload = JSON.parse(legacy);
+    return [
+      {
+        id: "legacy",
+        name: "이전 세이브",
+        time: "",
+        snapshot: payload,
+      },
+    ];
+  } catch {
+    return [];
+  }
+}
+
+function writeSlots(slots) {
+  localStorage.setItem(SLOTS_STORAGE_KEY, JSON.stringify(slots.slice(0, MAX_SLOTS)));
+}
+
+export function listSaves() {
+  return readSlotsRaw().map(({ id, name, time }) => ({ id, name, time }));
+}
+
+export function saveState({ name = "이름 없는 도시", slotId = null } = {}) {
+  const slots = readSlotsRaw();
+  const trimmed = String(name || "").trim() || "이름 없는 도시";
+
+  if (isWorldEmpty() && slots.length > 0) {
     return { ok: false, reason: "empty_overwrite" };
   }
 
-  const payload = snapshotState();
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  return { ok: true };
+  const snapshot = snapshotState();
+  const time = new Date().toLocaleTimeString("ko-KR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+
+  let next = [...slots];
+  const existingIdx = slotId
+    ? next.findIndex((s) => s.id === slotId)
+    : next.findIndex((s) => s.name === trimmed);
+
+  const entry = {
+    id: existingIdx >= 0 ? next[existingIdx].id : `${Date.now()}`,
+    name: trimmed,
+    time,
+    snapshot,
+  };
+
+  if (existingIdx >= 0) {
+    next[existingIdx] = entry;
+  } else {
+    next.unshift(entry);
+  }
+  next = next.slice(0, MAX_SLOTS);
+  writeSlots(next);
+
+  return { ok: true, entry: { id: entry.id, name: entry.name, time: entry.time } };
 }
 
-export function loadState() {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (!raw) {
+export function loadState(slotId = null) {
+  const slots = readSlotsRaw();
+  if (slots.length === 0) {
     return false;
   }
 
-  const payload = JSON.parse(raw);
-  restoreSnapshot(payload);
+  const entry = slotId ? slots.find((s) => s.id === slotId) : slots[0];
+  if (!entry?.snapshot) {
+    return false;
+  }
+
+  restoreSnapshot(entry.snapshot);
   clearHistory();
-  return true;
+  return { ok: true, name: entry.name, id: entry.id };
 }
 
 export function getProgress() {
-  const goals = {
-    roads: 5,
-    buildings: 10,
-    intersections: 2,
-  };
+  const stageIndex = Math.min(state.goalStage, GOAL_STAGES.length - 1);
+  const goals = GOAL_STAGES[stageIndex];
+  const roads = state.roadStrokes;
+  const buildings = state.buildings.length;
+  const intersections = state.intersections.length;
+
+  const roadGoalMet = roads >= goals.roads;
+  const buildingGoalMet = buildings >= goals.buildings;
+  const intersectionGoalMet = intersections >= goals.intersections;
+  const stageComplete = roadGoalMet && buildingGoalMet && intersectionGoalMet;
+  const isFinalStage = stageIndex >= GOAL_STAGES.length - 1;
 
   return {
-    roads: state.roads.length,
-    buildings: state.buildings.length,
-    intersections: state.intersections.length,
+    roads,
+    buildings,
+    intersections,
+    segments: state.roads.length,
     goals,
-    roadGoalMet: state.roads.length >= goals.roads,
-    buildingGoalMet: state.buildings.length >= goals.buildings,
-    intersectionGoalMet: state.intersections.length >= goals.intersections,
+    stageIndex,
+    stageLabel: goals.label,
+    stageComplete,
+    isFinalStage,
+    roadGoalMet,
+    buildingGoalMet,
+    intersectionGoalMet,
+    nextStage: !isFinalStage && stageComplete ? GOAL_STAGES[stageIndex + 1] : null,
   };
+}
+
+export function advanceGoalStage() {
+  const progress = getProgress();
+  if (!progress.stageComplete || progress.isFinalStage) {
+    return null;
+  }
+  state.goalStage += 1;
+  return GOAL_STAGES[state.goalStage];
 }
