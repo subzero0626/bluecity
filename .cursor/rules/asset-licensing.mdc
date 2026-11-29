@@ -1,0 +1,11 @@
+---
+description: External UI/low-poly asset acceptance for BlueCity
+alwaysApply: true
+---
+
+# Asset licensing
+
+- Accept only free, license-verified UI or low-poly assets into the #2-based integrated build under `assets/`.
+- Reject commercial game extracts and packs that prohibit cloning or derivatives.
+- Every accepted pack must keep `LICENSE` + `SOURCE.md` and an entry in `assets/registry.json`.
+- Follow `docs/assets-license.md` before committing any binary art.

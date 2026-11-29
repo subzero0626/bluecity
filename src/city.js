@@ -10,9 +10,9 @@ import { nextId, state } from "./state.js";
 const ROAD_HALF_WIDTH = 6;
 const BUILDING_CLEARANCE = 12;
 const BUILDING_TYPES = [
-  { key: "house", w: 12, h: 10, color: "#8fbc8f" },
-  { key: "tower", w: 8, h: 16, color: "#4ea1d3" },
-  { key: "shop", w: 14, h: 8, color: "#d39f4e" },
+  { key: "house", w: 12, h: 10, color: "#ef8a5a" },
+  { key: "tower", w: 8, h: 16, color: "#7f8cff" },
+  { key: "shop", w: 14, h: 8, color: "#ffd166" },
 ];
 
 export const ROAD_RULES = {

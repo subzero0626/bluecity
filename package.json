@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "test": "node tests/mvp.test.mjs && node tests/playfix-top5.verify.mjs",
-    "test:browser": "node tests/browser-top5.verify.mjs"
+    "test:browser": "node tests/browser-top5.verify.mjs",
+    "test:all": "npm test && npm run test:browser"
   },
   "devDependencies": {
     "puppeteer-core": "^24.2.0"

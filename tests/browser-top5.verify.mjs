@@ -22,6 +22,13 @@ const hud = await page.evaluate(() => ({
       document.getElementById("metricIntersections")
   ),
   undo: Boolean(document.getElementById("undoBtn")),
+  toast: Boolean(document.getElementById("toast")),
+  modeChip: document.getElementById("modeChip")?.textContent || "",
+  bars: Boolean(
+    document.getElementById("barRoads") &&
+      document.getElementById("barBuildings") &&
+      document.getElementById("barIntersections")
+  ),
   status: document.getElementById("status")?.textContent || "",
 }));
 
@@ -29,6 +36,9 @@ assert.equal(hud.snap, true);
 assert.equal(hud.minLen, true);
 assert.equal(hud.metrics, true);
 assert.equal(hud.undo, true);
+assert.equal(hud.toast, true);
+assert.equal(hud.bars, true);
+assert.match(hud.modeChip, /도로/);
 
 async function dragRoad(x1, y1, x2, y2) {
   await page.mouse.move(x1, y1);
@@ -43,14 +53,16 @@ const afterRoad = await page.evaluate(() => ({
   status: document.getElementById("status").textContent,
   roads: document.getElementById("metricRoads").textContent,
   buildings: document.getElementById("metricBuildings").textContent,
-  state: {
-    roads: window.__DEBUG ? null : null,
-  },
+  toast: document.getElementById("toast").textContent,
+  toastHidden: document.getElementById("toast").hidden,
+  barRoads: document.getElementById("barRoads").style.width,
 }));
 
-// Access app state through button side effects / HUD text.
 assert.match(afterRoad.status, /도로 생성/);
-assert.match(afterRoad.buildings, /건물 [1-9]/);
+assert.match(afterRoad.buildings, /^[1-9]\d* \/ 10$/);
+assert.equal(afterRoad.toastHidden, false);
+assert.match(afterRoad.toast, /도로 생성|건물/);
+assert.notEqual(afterRoad.barRoads, "0%");
 
 await page.click("#undoBtn");
 await sleep(100);
@@ -60,8 +72,8 @@ const afterUndo = await page.evaluate(() => ({
   buildings: document.getElementById("metricBuildings").textContent,
 }));
 assert.match(afterUndo.status, /되돌렸/);
-assert.match(afterUndo.roads, /도로 0 \/ 5/);
-assert.match(afterUndo.buildings, /건물 0 \/ 10/);
+assert.match(afterUndo.roads, /^0 \/ 5$/);
+assert.match(afterUndo.buildings, /^0 \/ 10$/);
 
 await dragRoad(520, 430, 880, 470);
 await page.click("#saveBtn");
@@ -69,8 +81,12 @@ await sleep(80);
 await page.click("#clearBtn");
 await sleep(80);
 await page.click("#saveBtn");
-const emptySave = await page.evaluate(() => document.getElementById("status").textContent);
-assert.match(emptySave, /빈 월드/);
+const emptySave = await page.evaluate(() => ({
+  status: document.getElementById("status").textContent,
+  saveStatus: document.getElementById("saveStatus").textContent,
+}));
+assert.match(emptySave.status, /빈 월드/);
+assert.match(emptySave.saveStatus, /저장 실패/);
 
 await page.click("#loadBtn");
 await sleep(80);
@@ -79,7 +95,7 @@ const afterLoad = await page.evaluate(() => ({
   roads: document.getElementById("metricRoads").textContent,
 }));
 assert.match(afterLoad.status, /불러오기 완료/);
-assert.equal(/^도로 0 \/.*/.test(afterLoad.roads), false, `expected restored roads, got ${afterLoad.roads}`);
+assert.equal(/^0 \/.*/.test(afterLoad.roads), false, `expected restored roads, got ${afterLoad.roads}`);
 
 await page.screenshot({ path: "/tmp/bluecity-top5-verify.png", fullPage: true });
 await browser.close();

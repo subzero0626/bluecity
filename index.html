@@ -3,46 +3,88 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>BlueCity MVP Prototype</title>
+    <title>BlueCity MVP</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <aside class="hud">
-      <h1>BlueCity MVP</h1>
-
-      <section class="hud-section">
-        <h2>조작</h2>
-        <p>좌클릭 드래그: 도로 생성</p>
-        <p>우클릭 드래그: 카메라 이동</p>
-        <p>휠: 줌</p>
-        <p>Ctrl+Z / Undo: 되돌리기</p>
-      </section>
-
-      <section class="hud-section">
-        <h2>생성 규칙</h2>
-        <p>각도 스냅: <strong>15°</strong></p>
-        <p>최소 도로 길이: <strong>12</strong></p>
-        <p>교차 시 교차로 자동 연결</p>
-        <p>도로 옆 건물 자동 생성(3종)</p>
-      </section>
-
-      <section class="hud-section">
-        <h2>진행 / 목표</h2>
-        <p id="metricRoads">도로 0 / 5</p>
-        <p id="metricBuildings">건물 0 / 10</p>
-        <p id="metricIntersections">교차로 0 / 2</p>
-        <p id="metricGoal">목표: 도로·건물·교차로 달성</p>
-      </section>
-
-      <div class="buttons">
-        <button id="undoBtn">Undo</button>
-        <button id="saveBtn">저장</button>
-        <button id="loadBtn">불러오기</button>
-        <button id="clearBtn">초기화</button>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand__dot" aria-hidden="true"></span>
+        <strong>BLUE CITY</strong>
       </div>
-      <p id="status"></p>
+      <div class="topbar__status">
+        <span class="chip chip--label">2.5D 고정 사선</span>
+        <span class="chip chip--label">로우폴리 스타일</span>
+        <span id="modeChip" class="chip chip--mode">도로 그리기</span>
+      </div>
+    </header>
+
+    <aside class="hud panel" aria-label="조작 패널">
+      <h1>도시 골격 MVP</h1>
+      <p class="panel__hint">좌클릭 드래그로 도로를 그리고, 목표 지표를 채우세요.</p>
+
+      <section class="hud-section">
+        <h2>1) 모드 &amp; 조작</h2>
+        <p id="modeHint" class="mode-hint">좌클릭 드래그: 도로 생성 · 우클릭 드래그: 카메라 · 휠: 줌</p>
+        <ul class="hint-list">
+          <li>Ctrl+Z / Undo: 되돌리기</li>
+          <li>각도 스냅: <strong>15°</strong></li>
+          <li>최소 도로 길이: <strong>12</strong></li>
+          <li>교차 시 교차로 자동 연결 · 도로 옆 건물 자동 생성(3종)</li>
+        </ul>
+      </section>
+
+      <section class="hud-section">
+        <h2>2) 진행 / 목표</h2>
+        <div class="progress-stack" aria-live="polite">
+          <div class="progress-row">
+            <div class="progress-row__head">
+              <span>도로</span>
+              <strong id="metricRoads">0 / 5</strong>
+            </div>
+            <div class="progress__track" aria-hidden="true">
+              <div id="barRoads" class="progress__bar" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="progress-row">
+            <div class="progress-row__head">
+              <span>건물</span>
+              <strong id="metricBuildings">0 / 10</strong>
+            </div>
+            <div class="progress__track" aria-hidden="true">
+              <div id="barBuildings" class="progress__bar" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="progress-row">
+            <div class="progress-row__head">
+              <span>교차로</span>
+              <strong id="metricIntersections">0 / 2</strong>
+            </div>
+            <div class="progress__track" aria-hidden="true">
+              <div id="barIntersections" class="progress__bar" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+        <p id="metricGoal" class="goal-line">목표: 도로·건물·교차로 달성</p>
+      </section>
+
+      <section class="hud-section hud-section--actions">
+        <h2>3) 저장 &amp; 편집</h2>
+        <div class="buttons">
+          <button id="undoBtn" class="btn" type="button">Undo</button>
+          <button id="saveBtn" class="btn btn--primary" type="button">저장</button>
+          <button id="loadBtn" class="btn" type="button">불러오기</button>
+          <button id="clearBtn" class="btn btn--ghost" type="button">초기화</button>
+        </div>
+        <p id="saveStatus" class="save-status" aria-live="polite"></p>
+      </section>
+
+      <p id="status" class="status-line" role="status" aria-live="polite"></p>
     </aside>
-    <canvas id="cityCanvas" width="1400" height="900"></canvas>
+
+    <canvas id="cityCanvas" width="1400" height="900" aria-label="도시 월드 캔버스"></canvas>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

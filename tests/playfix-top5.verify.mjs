@@ -100,6 +100,31 @@ check("5) HUD documents snap/rules and metrics", () => {
   assert.equal(ROAD_RULES.minLength, 12);
 });
 
+check("6) UI feedback/progress/mode from PR#1 are present", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(html, /id="toast"/);
+  assert.match(html, /id="modeChip"/);
+  assert.match(html, /id="barRoads"/);
+  assert.match(html, /id="barBuildings"/);
+  assert.match(html, /id="barIntersections"/);
+  assert.match(html, /id="saveStatus"/);
+  assert.match(html, /BLUE CITY/);
+  assert.match(css, /--ui-blue-500:\s*#2d6bff/);
+  assert.match(css, /\.toast/);
+  assert.match(css, /\.progress__bar/);
+});
+
+check("7) asset license policy docs exist", () => {
+  const policy = readFileSync(new URL("../docs/assets-license.md", import.meta.url), "utf8");
+  const registry = JSON.parse(
+    readFileSync(new URL("../assets/registry.json", import.meta.url), "utf8")
+  );
+  assert.match(policy, /복제/);
+  assert.match(policy, /registry\.json/);
+  assert.ok(Array.isArray(registry.assets));
+});
+
 const failed = results.filter((r) => !r.ok);
 for (const r of results) {
   console.log(`${r.ok ? "PASS" : "FAIL"} - ${r.name}${r.error ? `: ${r.error}` : ""}`);

@@ -15,6 +15,8 @@ import {
 const canvas = document.getElementById("cityCanvas");
 const ctx = canvas.getContext("2d");
 const statusEl = document.getElementById("status");
+const saveStatusEl = document.getElementById("saveStatus");
+const toastEl = document.getElementById("toast");
 const saveBtn = document.getElementById("saveBtn");
 const loadBtn = document.getElementById("loadBtn");
 const clearBtn = document.getElementById("clearBtn");
@@ -23,6 +25,11 @@ const metricRoads = document.getElementById("metricRoads");
 const metricBuildings = document.getElementById("metricBuildings");
 const metricIntersections = document.getElementById("metricIntersections");
 const metricGoal = document.getElementById("metricGoal");
+const barRoads = document.getElementById("barRoads");
+const barBuildings = document.getElementById("barBuildings");
+const barIntersections = document.getElementById("barIntersections");
+const modeChipEl = document.getElementById("modeChip");
+const modeHintEl = document.getElementById("modeHint");
 
 const camera = {
   offsetX: canvas.width * 0.5,
@@ -40,30 +47,96 @@ const input = {
 };
 
 const BUILDING_FLASH_MS = 1200;
+const STYLE = getComputedStyle(document.documentElement);
+const COLOR_GRID = STYLE.getPropertyValue("--world-grid").trim() || "#243049";
+const COLOR_ROAD = STYLE.getPropertyValue("--road").trim() || "#9aa8bd";
+const COLOR_ROAD_PREVIEW = STYLE.getPropertyValue("--road-preview").trim() || "#2d6bff";
+const COLOR_INTERSECTION = STYLE.getPropertyValue("--intersection").trim() || "#f2cc60";
 
-function setStatus(message, isError = false) {
+let toastTimer = null;
+
+function showToast(message, type = "info") {
+  toastEl.hidden = false;
+  toastEl.textContent = message;
+  toastEl.className = `toast is-${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.hidden = true;
+  }, 1800);
+}
+
+function setStatus(message, type = "ok") {
   statusEl.textContent = message;
-  statusEl.style.color = isError ? "#ff7b72" : "#7ee787";
+  statusEl.className = `status-line is-${type}`;
+}
+
+function setSaveStatus(message, isError = false) {
+  saveStatusEl.textContent = message;
+  saveStatusEl.className = `save-status${isError ? " is-err" : ""}`;
+}
+
+function setModeUI(mode) {
+  // idle | draw | pan
+  if (mode === "draw") {
+    modeChipEl.textContent = "도로 드래그 중";
+    modeChipEl.className = "chip chip--mode is-draw";
+    modeHintEl.textContent = "드래그를 놓으면 도로가 확정됩니다. (스냅 15° · 최소길이 12)";
+  } else if (mode === "pan") {
+    modeChipEl.textContent = "카메라 이동";
+    modeChipEl.className = "chip chip--mode is-pan";
+    modeHintEl.textContent = "우클릭 드래그로 카메라를 이동합니다.";
+  } else {
+    modeChipEl.textContent = "도로 그리기";
+    modeChipEl.className = "chip chip--mode";
+    modeHintEl.textContent = "좌클릭 드래그: 도로 생성 · 우클릭 드래그: 카메라 · 휠: 줌";
+  }
+}
+
+function fillProgressBar(barEl, rowEl, value, goal, met) {
+  const pct = Math.min(100, Math.round((value / goal) * 100));
+  barEl.style.width = `${pct}%`;
+  rowEl.classList.toggle("is-complete", met);
 }
 
 function refreshHud() {
   const progress = getProgress();
-  metricRoads.textContent = `도로 ${progress.roads} / ${progress.goals.roads}`;
-  metricBuildings.textContent = `건물 ${progress.buildings} / ${progress.goals.buildings}`;
-  metricIntersections.textContent = `교차로 ${progress.intersections} / ${progress.goals.intersections}`;
+  metricRoads.textContent = `${progress.roads} / ${progress.goals.roads}`;
+  metricBuildings.textContent = `${progress.buildings} / ${progress.goals.buildings}`;
+  metricIntersections.textContent = `${progress.intersections} / ${progress.goals.intersections}`;
 
-  metricRoads.className = progress.roadGoalMet ? "metric-met" : "metric-open";
-  metricBuildings.className = progress.buildingGoalMet ? "metric-met" : "metric-open";
-  metricIntersections.className = progress.intersectionGoalMet ? "metric-met" : "metric-open";
+  fillProgressBar(
+    barRoads,
+    metricRoads.closest(".progress-row"),
+    progress.roads,
+    progress.goals.roads,
+    progress.roadGoalMet
+  );
+  fillProgressBar(
+    barBuildings,
+    metricBuildings.closest(".progress-row"),
+    progress.buildings,
+    progress.goals.buildings,
+    progress.buildingGoalMet
+  );
+  fillProgressBar(
+    barIntersections,
+    metricIntersections.closest(".progress-row"),
+    progress.intersections,
+    progress.goals.intersections,
+    progress.intersectionGoalMet
+  );
 
   const doneCount =
     Number(progress.roadGoalMet) +
     Number(progress.buildingGoalMet) +
     Number(progress.intersectionGoalMet);
-  metricGoal.textContent =
-    doneCount === 3
-      ? "목표 달성! 도시 골격이 준비되었습니다."
-      : `목표 진행 ${doneCount}/3 · 스냅 ${ROAD_RULES.snapDeg}° / 최소길이 ${ROAD_RULES.minLength}`;
+  if (doneCount === 3) {
+    metricGoal.textContent = "목표 달성! 도시 골격이 준비되었습니다.";
+    metricGoal.className = "goal-line is-complete";
+  } else {
+    metricGoal.textContent = `목표 진행 ${doneCount}/3 · 스냅 ${ROAD_RULES.snapDeg}° / 최소길이 ${ROAD_RULES.minLength}`;
+    metricGoal.className = "goal-line";
+  }
 
   undoBtn.disabled = !canUndo();
 }
@@ -78,7 +151,7 @@ function resizeCanvasToDisplaySize() {
 }
 
 function drawGrid() {
-  ctx.strokeStyle = "#1f2833";
+  ctx.strokeStyle = COLOR_GRID;
   ctx.lineWidth = 1;
 
   for (let x = -600; x <= 600; x += 30) {
@@ -100,7 +173,7 @@ function drawGrid() {
   }
 }
 
-function drawRoad(start, end, color = "#8b949e", width = 10) {
+function drawRoad(start, end, color = COLOR_ROAD, width = 10) {
   const s = worldToScreen(start, camera);
   const e = worldToScreen(end, camera);
   ctx.strokeStyle = color;
@@ -138,7 +211,7 @@ function drawBuildings() {
 function drawIntersections() {
   for (const ix of state.intersections) {
     const p = worldToScreen(ix.point, camera);
-    ctx.fillStyle = "#f2cc60";
+    ctx.fillStyle = COLOR_INTERSECTION;
     ctx.beginPath();
     ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
     ctx.fill();
@@ -156,7 +229,7 @@ function draw() {
   }
 
   if (input.drawingRoad && input.dragStartWorld && input.dragCurrentWorld) {
-    drawRoad(input.dragStartWorld, input.dragCurrentWorld, "#58a6ff", 6);
+    drawRoad(input.dragStartWorld, input.dragCurrentWorld, COLOR_ROAD_PREVIEW, 6);
   }
 
   drawIntersections();
@@ -173,9 +246,11 @@ function getScreenPoint(event) {
 function performUndo() {
   const ok = undo();
   if (!ok) {
-    setStatus("되돌릴 작업이 없습니다.", true);
+    setStatus("되돌릴 작업이 없습니다.", "err");
+    showToast("되돌릴 작업이 없습니다", "err");
   } else {
-    setStatus("마지막 작업을 되돌렸습니다.");
+    setStatus("마지막 작업을 되돌렸습니다.", "ok");
+    showToast("Undo 완료", "info");
   }
   refreshHud();
 }
@@ -187,6 +262,7 @@ canvas.addEventListener("mousedown", (event) => {
     input.panning = true;
     input.panStartScreen = getScreenPoint(event);
     input.panStartOffset = { x: camera.offsetX, y: camera.offsetY };
+    setModeUI("pan");
     return;
   }
 
@@ -199,6 +275,7 @@ canvas.addEventListener("mousedown", (event) => {
   input.drawingRoad = true;
   input.dragStartWorld = world;
   input.dragCurrentWorld = world;
+  setModeUI("draw");
 });
 
 canvas.addEventListener("mousemove", (event) => {
@@ -225,6 +302,7 @@ canvas.addEventListener("mousemove", (event) => {
 window.addEventListener("mouseup", (event) => {
   if (event.button === 2) {
     input.panning = false;
+    setModeUI("idle");
     return;
   }
 
@@ -236,20 +314,29 @@ window.addEventListener("mouseup", (event) => {
   const result = addRoad(input.dragStartWorld, input.dragCurrentWorld);
   if (!result.ok) {
     dropLastHistory();
-    setStatus(
-      `도로 길이가 너무 짧습니다. (최소 ${ROAD_RULES.minLength}, 스냅 ${ROAD_RULES.snapDeg}°)`,
-      true
-    );
+    const msg = `도로 길이가 너무 짧습니다. (최소 ${ROAD_RULES.minLength}, 스냅 ${ROAD_RULES.snapDeg}°)`;
+    setStatus(msg, "err");
+    showToast("도로 생성 실패 · 너무 짧음", "err");
   } else if (result.buildingsAdded > 0) {
-    setStatus(`도로 생성 · 건물 ${result.buildingsAdded}개 자동 배치`);
+    const msg = `도로 생성 · 건물 ${result.buildingsAdded}개 자동 배치`;
+    setStatus(msg, "ok");
+    showToast(msg, "ok");
   } else {
-    setStatus("도로 생성 · 건물 배치 공간 부족 (다른 각도/길이 시도)");
+    const msg = "도로 생성 · 건물 배치 공간 부족 (다른 각도/길이 시도)";
+    setStatus(msg, "info");
+    showToast("도로 생성 · 건물 공간 부족", "info");
   }
 
   input.drawingRoad = false;
   input.dragStartWorld = null;
   input.dragCurrentWorld = null;
+  setModeUI("idle");
   refreshHud();
+
+  const progress = getProgress();
+  if (progress.roadGoalMet && progress.buildingGoalMet && progress.intersectionGoalMet) {
+    showToast("목표 달성! 도시 골격 준비 완료", "ok");
+  }
 });
 
 canvas.addEventListener(
@@ -278,22 +365,30 @@ window.addEventListener("keydown", (event) => {
 saveBtn.addEventListener("click", () => {
   const result = saveState();
   if (!result.ok && result.reason === "empty_overwrite") {
-    setStatus("빈 월드는 기존 세이브를 덮어쓰지 않습니다.", true);
+    setStatus("빈 월드는 기존 세이브를 덮어쓰지 않습니다.", "err");
+    setSaveStatus("저장 실패 · 빈 월드 덮어쓰기 차단", true);
+    showToast("저장 실패: 빈 월드는 덮어쓰지 않습니다", "err");
     return;
   }
-  setStatus("로컬 저장 완료");
+  setStatus("로컬 저장 완료", "ok");
+  setSaveStatus("저장 완료 · localStorage");
+  showToast("저장됨", "ok");
 });
 
 loadBtn.addEventListener("click", () => {
   const ok = loadState();
-  setStatus(ok ? "불러오기 완료" : "저장된 데이터가 없습니다.", !ok);
+  setStatus(ok ? "불러오기 완료" : "저장된 데이터가 없습니다.", ok ? "ok" : "err");
+  setSaveStatus(ok ? "불러오기 완료" : "저장된 데이터 없음", !ok);
+  showToast(ok ? "불러오기 완료" : "저장된 데이터 없음", ok ? "ok" : "err");
   refreshHud();
 });
 
 clearBtn.addEventListener("click", () => {
   pushHistory();
   resetState();
-  setStatus("초기화 완료 (Undo로 복구 가능)");
+  setStatus("초기화 완료 (Undo로 복구 가능)", "info");
+  setSaveStatus("");
+  showToast("월드 초기화", "info");
   refreshHud();
 });
 
@@ -301,6 +396,7 @@ undoBtn.addEventListener("click", () => {
   performUndo();
 });
 
-setStatus(`준비 완료 · 스냅 ${ROAD_RULES.snapDeg}° / 최소길이 ${ROAD_RULES.minLength}`);
+setModeUI("idle");
+setStatus(`준비 완료 · 스냅 ${ROAD_RULES.snapDeg}° / 최소길이 ${ROAD_RULES.minLength}`, "info");
 refreshHud();
 draw();
