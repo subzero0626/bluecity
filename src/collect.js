@@ -1,0 +1,35 @@
+import { state } from "./state.js";
+
+export const UNLOCKABLES = [
+  { kind: "bench", label: "벤치", radius: 6, color: "#c9844a", wood: "#8a5a32" },
+  { kind: "plaza", label: "광장", radius: 14, color: "#e4c48a", accent: "#f4e2bc" },
+  { kind: "lake", label: "호수", radius: 13, color: "#4eb6c8", accent: "#d8f4f8" },
+  { kind: "statue", label: "조형물", radius: 6, color: "#d9d3c7", accent: "#8d8a84" },
+];
+
+export function offerChoices(roadStrokes, ownedKinds = []) {
+  const owned = new Set(ownedKinds);
+  const locked = UNLOCKABLES.filter((spec) => !owned.has(spec.kind));
+  if (roadStrokes < 3 || roadStrokes % 3 !== 0 || locked.length === 0) {
+    return [];
+  }
+  const count = Math.min(3, locked.length);
+  const start = roadStrokes % locked.length;
+  const choices = [];
+  for (let i = 0; i < count; i += 1) {
+    choices.push(locked[(start + i) % locked.length]);
+  }
+  return choices;
+}
+
+export function acceptOffer(kind) {
+  const spec = UNLOCKABLES.find((item) => item.kind === kind);
+  if (!spec) {
+    return { ok: false, reason: "unknown_kind" };
+  }
+  if (!state.ownedKinds.includes(kind)) {
+    state.ownedKinds.push(kind);
+  }
+  state.offeredAtStroke = state.roadStrokes;
+  return { ok: true, kind };
+}
