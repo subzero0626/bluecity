@@ -1,5 +1,13 @@
-import { addRoad, ROAD_RULES } from "./city.js";
-import { quantizeDirection, screenToWorld, worldToScreen } from "./geometry.js";
+import { commitRoadDrag, ROAD_RULES } from "./city.js";
+import { screenToWorld, worldToScreen } from "./geometry.js";
+import { layoutTrees } from "./placement.js";
+import {
+  createRoadDrag,
+  finalizeDragPoints,
+  previewJunctions,
+  roadLineWidth,
+  updateRoadDrag,
+} from "./road-drag.js";
 import {
   advanceGoalStage,
   canUndo,
@@ -47,8 +55,7 @@ const camera = {
 const input = {
   drawingRoad: false,
   panning: false,
-  dragStartWorld: null,
-  dragCurrentWorld: null,
+  drag: null,
   panStartScreen: null,
   panStartOffset: null,
 };
@@ -310,17 +317,26 @@ function shade(hex, factor) {
   return `rgb(${r},${g},${b})`;
 }
 
-function drawRoad(start, end, color = COLOR_ROAD, width = 10) {
-  const s = worldToScreen(start, camera);
-  const e = worldToScreen(end, camera);
-  const isPreview = color === COLOR_ROAD_PREVIEW;
-  ctx.strokeStyle = isPreview ? color : fillPatternOrColor(textures.road, color);
-  ctx.lineWidth = width * (isPreview ? 1 : Math.max(1, camera.zoom * 0.55));
+function drawRoadPath(points, color, preview) {
+  if (points.length < 2) {
+    return;
+  }
+  ctx.strokeStyle = preview ? color : fillPatternOrColor(textures.road, color);
+  ctx.lineWidth = roadLineWidth(camera.zoom);
   ctx.lineCap = "round";
+  ctx.lineJoin = "round";
   ctx.beginPath();
-  ctx.moveTo(s.x, s.y);
-  ctx.lineTo(e.x, e.y);
+  const first = worldToScreen(points[0], camera);
+  ctx.moveTo(first.x, first.y);
+  for (let i = 1; i < points.length; i += 1) {
+    const point = worldToScreen(points[i], camera);
+    ctx.lineTo(point.x, point.y);
+  }
   ctx.stroke();
+}
+
+function drawRoad(start, end, color = COLOR_ROAD) {
+  drawRoadPath([start, end], color, color === COLOR_ROAD_PREVIEW);
 }
 
 function drawIsoBuilding(b, pulse) {
@@ -361,12 +377,10 @@ function drawIsoBuilding(b, pulse) {
   ctx.fill();
 }
 
-function drawTreeNear(center, seed) {
+function drawTreeAt(center) {
   const scale = camera.zoom;
-  const ox = ((seed % 5) - 2) * 4 * scale;
-  const oy = ((seed % 3) - 1) * 3 * scale;
   ctx.save();
-  ctx.translate(center.x + ox, center.y + oy);
+  ctx.translate(center.x, center.y);
   ctx.fillStyle = shade("#8b5a2b", 0.95);
   ctx.fillRect(-1.2 * scale, 0, 2.4 * scale, 5 * scale);
   ctx.fillStyle = fillPatternOrColor(textures.park, "#68c56a");
@@ -376,6 +390,13 @@ function drawTreeNear(center, seed) {
   ctx.restore();
 }
 
+function drawTrees() {
+  const trees = layoutTrees(state.buildings, state.roads, 1);
+  for (const tree of trees) {
+    drawTreeAt(worldToScreen(tree.center, camera));
+  }
+}
+
 function drawBuildings() {
   const now = Date.now();
   for (const b of state.buildings) {
@@ -383,10 +404,6 @@ function drawBuildings() {
     const age = b.spawnedAt == null ? BUILDING_FLASH_MS : now - b.spawnedAt;
     const flashing = age < BUILDING_FLASH_MS;
     const pulse = flashing ? 1 + Math.sin((age / BUILDING_FLASH_MS) * Math.PI * 4) * 0.18 : 1;
-
-    if (b.type === "house") {
-      drawTreeNear(center, b.id.length + Math.floor(b.center.x));
-    }
 
     ctx.save();
     ctx.translate(center.x, center.y);
@@ -425,13 +442,27 @@ function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   drawGrid();
   drawBuildings();
+  drawTrees();
 
   for (const road of state.roads) {
     drawRoad(road.start, road.end);
   }
 
-  if (input.drawingRoad && input.dragStartWorld && input.dragCurrentWorld) {
-    drawRoad(input.dragStartWorld, input.dragCurrentWorld, COLOR_ROAD_PREVIEW, 6);
+  if (input.drawingRoad && input.drag) {
+    const previewPoints = finalizeDragPoints(input.drag);
+    drawRoadPath(previewPoints, COLOR_ROAD_PREVIEW, true);
+    const joints = previewJunctions(input.drag, state.roads);
+    for (const joint of joints) {
+      const point = worldToScreen(joint, camera);
+      ctx.fillStyle = COLOR_ROAD_PREVIEW;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, roadLineWidth(camera.zoom) * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = COLOR_INTERSECTION;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   drawIntersections();
@@ -475,8 +506,7 @@ canvas.addEventListener("mousedown", (event) => {
   const screen = getScreenPoint(event);
   const world = screenToWorld(screen, camera);
   input.drawingRoad = true;
-  input.dragStartWorld = world;
-  input.dragCurrentWorld = world;
+  input.drag = createRoadDrag(world);
   setModeUI("draw");
 });
 
@@ -489,16 +519,12 @@ canvas.addEventListener("mousemove", (event) => {
     return;
   }
 
-  if (!input.drawingRoad || !input.dragStartWorld) {
+  if (!input.drawingRoad || !input.drag) {
     return;
   }
 
   const world = screenToWorld(screen, camera);
-  input.dragCurrentWorld = quantizeDirection(
-    input.dragStartWorld,
-    world,
-    ROAD_RULES.snapDeg
-  );
+  input.drag = updateRoadDrag(input.drag, world, ROAD_RULES.snapDeg);
 });
 
 window.addEventListener("mouseup", (event) => {
@@ -508,12 +534,12 @@ window.addEventListener("mouseup", (event) => {
     return;
   }
 
-  if (!input.drawingRoad || !input.dragStartWorld || !input.dragCurrentWorld) {
+  if (!input.drawingRoad || !input.drag) {
     return;
   }
 
   pushHistory();
-  const result = addRoad(input.dragStartWorld, input.dragCurrentWorld);
+  const result = commitRoadDrag(input.drag);
   if (!result.ok) {
     dropLastHistory();
     const msg = `도로 길이가 너무 짧습니다. (최소 ${ROAD_RULES.minLength}, 스냅 ${ROAD_RULES.snapDeg}°)`;
@@ -530,8 +556,7 @@ window.addEventListener("mouseup", (event) => {
   }
 
   input.drawingRoad = false;
-  input.dragStartWorld = null;
-  input.dragCurrentWorld = null;
+  input.drag = null;
   setModeUI("idle");
   refreshHud();
   maybeAdvanceStage();

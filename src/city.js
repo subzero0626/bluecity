@@ -1,14 +1,13 @@
 import {
   distance,
   normalize,
-  pointToSegmentDistance,
   sampleAlongLine,
   segmentIntersection,
 } from "./geometry.js";
+import { findBuildingCenter } from "./placement.js";
+import { finalizeDragPoints } from "./road-drag.js";
 import { nextId, recordRoadStroke, state } from "./state.js";
 
-const ROAD_HALF_WIDTH = 6;
-const BUILDING_CLEARANCE = 12;
 // Colors/textures align with UI#1 tokens / flat swatches (house/office/market).
 const BUILDING_TYPES = [
   { key: "house", w: 12, h: 10, color: "#ef8a5a", texture: "flat-house" },
@@ -20,25 +19,6 @@ export const ROAD_RULES = {
   minLength: 12,
   snapDeg: 15,
 };
-
-function pointNearAnyRoad(point, ignoreRoadId = null) {
-  return state.roads.some((road) => {
-    if (ignoreRoadId && road.id === ignoreRoadId) {
-      return false;
-    }
-    return pointToSegmentDistance(point, road.start, road.end) < BUILDING_CLEARANCE;
-  });
-}
-
-function hasBuildingCollision(center, w, h) {
-  for (const b of state.buildings) {
-    const minDist = (Math.max(w, b.w) + Math.max(h, b.h)) * 0.45;
-    if (distance(center, b.center) < minDist) {
-      return true;
-    }
-  }
-  return false;
-}
 
 function chooseBuildingType(index) {
   return BUILDING_TYPES[index % BUILDING_TYPES.length];
@@ -106,18 +86,11 @@ function recomputeIntersections() {
   }
 }
 
-function maybePlaceBuilding(center, tangent, index, roadId) {
+function maybePlaceBuilding(center, tangent, index) {
   const type = chooseBuildingType(index);
-  const normal = { x: -tangent.y, y: tangent.x };
   const side = index % 2 === 0 ? 1 : -1;
-  const offset = ROAD_HALF_WIDTH + type.h * 0.6 + 4;
-  const candidate = {
-    x: center.x + normal.x * offset * side,
-    y: center.y + normal.y * offset * side,
-  };
-
-  // Keep buildings off other roads; current road clearance is handled by offset.
-  if (pointNearAnyRoad(candidate, roadId) || hasBuildingCollision(candidate, type.w, type.h)) {
+  const candidate = findBuildingCenter(center, tangent, type, state.roads, state.buildings, side);
+  if (!candidate) {
     return false;
   }
 
@@ -153,7 +126,7 @@ function spawnBuildingsForRoad(road) {
 
   let added = 0;
   points.forEach((p, idx) => {
-    if (maybePlaceBuilding(p, tangent, idx, road.id)) {
+    if (maybePlaceBuilding(p, tangent, idx)) {
       added += 1;
     }
   });
@@ -177,5 +150,37 @@ export function addRoad(start, end) {
   const buildingsAdded = spawnBuildingsForRoad(road);
   recomputeIntersections();
 
+  return { ok: true, buildingsAdded, strokes: state.roadStrokes, segments: state.roads.length };
+}
+
+export function commitRoadDrag(drag) {
+  const points = finalizeDragPoints(drag);
+  const parts = [];
+  for (let i = 0; i < points.length - 1; i += 1) {
+    if (distance(points[i], points[i + 1]) >= ROAD_RULES.minLength) {
+      parts.push([points[i], points[i + 1]]);
+    }
+  }
+  if (parts.length === 0) {
+    return { ok: false, buildingsAdded: 0 };
+  }
+
+  const created = [];
+  for (const [start, end] of parts) {
+    const road = {
+      id: nextId("road"),
+      start: { ...start },
+      end: { ...end },
+    };
+    state.roads.push(road);
+    created.push(road);
+  }
+
+  let buildingsAdded = 0;
+  for (const road of created) {
+    buildingsAdded += spawnBuildingsForRoad(road);
+  }
+  recordRoadStroke();
+  recomputeIntersections();
   return { ok: true, buildingsAdded, strokes: state.roadStrokes, segments: state.roads.length };
 }
