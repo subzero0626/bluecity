@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Blue City UI Prototype</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand__dot"></span>
+        <strong>BLUE CITY</strong>
+      </div>
+      <div class="topbar__status">
+        <span class="chip">2.5D 고정 사선</span>
+        <span class="chip">로우폴리 스타일</span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="panel panel--left">
+        <h2>1) 배치 오브젝트 선택</h2>
+        <p class="panel__hint">
+          파랑 중심 UI, 월드 오브젝트는 다양한 색을 유지합니다.
+        </p>
+        <div id="palette" class="palette" aria-label="오브젝트 팔레트"></div>
+      </aside>
+
+      <section class="world-wrap">
+        <div class="world-head">
+          <h2>2) 월드 배치 / 선택</h2>
+          <p>타일 클릭: 선택된 오브젝트 배치, 이미 배치된 오브젝트 클릭: 선택</p>
+        </div>
+        <div id="world" class="world" aria-label="isometric world grid"></div>
+      </section>
+
+      <aside class="panel panel--right">
+        <h2>3) 선택 상세 & 저장</h2>
+        <div class="inspector">
+          <p class="inspector__label">현재 선택</p>
+          <div id="selectionInfo" class="inspector__value">선택된 오브젝트 없음</div>
+        </div>
+
+        <div class="save-box">
+          <label for="saveName">저장 이름</label>
+          <input id="saveName" type="text" placeholder="예: 강변 공원 배치안" />
+          <button id="saveBtn" class="btn btn--primary">저장</button>
+        </div>
+
+        <div>
+          <p class="inspector__label">저장된 레이아웃</p>
+          <ul id="saveList" class="save-list"></ul>
+        </div>
+      </aside>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+  </html>
