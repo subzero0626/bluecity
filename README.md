@@ -18,6 +18,19 @@ python3 -m http.server 8080 --bind 127.0.0.1
 - 좌클릭 드래그: 도로 생성 (15도 단위 각도 스냅)
 - 우클릭 드래그: 카메라 팬
 - 마우스 휠: 줌
-- 저장: localStorage 저장
+- Undo / Ctrl+Z: 직전 작업 되돌리기
+- 저장: localStorage 저장 (빈 월드는 기존 세이브 덮어쓰기 차단)
 - 불러오기: localStorage에서 복원
-- 초기화: 현재 세션 상태 제거
+- 초기화: 현재 세션 상태 제거 (Undo로 복구 가능)
+
+## 목표 지표
+
+- 도로 5 / 건물 10 / 교차로 2
+
+## 검증
+
+```bash
+npm test
+# 서버 실행 중일 때(선택):
+npm run test:browser
+```

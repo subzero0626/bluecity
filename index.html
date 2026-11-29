@@ -9,10 +9,33 @@
   <body>
     <aside class="hud">
       <h1>BlueCity MVP</h1>
-      <p>좌클릭 드래그: 도로 생성</p>
-      <p>우클릭 드래그: 카메라 이동</p>
-      <p>휠: 줌</p>
+
+      <section class="hud-section">
+        <h2>조작</h2>
+        <p>좌클릭 드래그: 도로 생성</p>
+        <p>우클릭 드래그: 카메라 이동</p>
+        <p>휠: 줌</p>
+        <p>Ctrl+Z / Undo: 되돌리기</p>
+      </section>
+
+      <section class="hud-section">
+        <h2>생성 규칙</h2>
+        <p>각도 스냅: <strong>15°</strong></p>
+        <p>최소 도로 길이: <strong>12</strong></p>
+        <p>교차 시 교차로 자동 연결</p>
+        <p>도로 옆 건물 자동 생성(3종)</p>
+      </section>
+
+      <section class="hud-section">
+        <h2>진행 / 목표</h2>
+        <p id="metricRoads">도로 0 / 5</p>
+        <p id="metricBuildings">건물 0 / 10</p>
+        <p id="metricIntersections">교차로 0 / 2</p>
+        <p id="metricGoal">목표: 도로·건물·교차로 달성</p>
+      </section>
+
       <div class="buttons">
+        <button id="undoBtn">Undo</button>
         <button id="saveBtn">저장</button>
         <button id="loadBtn">불러오기</button>
         <button id="clearBtn">초기화</button>
@@ -22,4 +45,4 @@
     <canvas id="cityCanvas" width="1400" height="900"></canvas>
     <script type="module" src="./src/main.js"></script>
   </body>
-  </html>
+</html>

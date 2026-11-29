@@ -8,15 +8,23 @@ import {
 import { nextId, state } from "./state.js";
 
 const ROAD_HALF_WIDTH = 6;
-const BUILDING_CLEARANCE = 14;
+const BUILDING_CLEARANCE = 12;
 const BUILDING_TYPES = [
   { key: "house", w: 12, h: 10, color: "#8fbc8f" },
   { key: "tower", w: 8, h: 16, color: "#4ea1d3" },
   { key: "shop", w: 14, h: 8, color: "#d39f4e" },
 ];
 
-function pointNearAnyRoad(point) {
+export const ROAD_RULES = {
+  minLength: 12,
+  snapDeg: 15,
+};
+
+function pointNearAnyRoad(point, ignoreRoadId = null) {
   return state.roads.some((road) => {
+    if (ignoreRoadId && road.id === ignoreRoadId) {
+      return false;
+    }
     return pointToSegmentDistance(point, road.start, road.end) < BUILDING_CLEARANCE;
   });
 }
@@ -97,18 +105,19 @@ function recomputeIntersections() {
   }
 }
 
-function maybePlaceBuilding(center, tangent, index) {
+function maybePlaceBuilding(center, tangent, index, roadId) {
   const type = chooseBuildingType(index);
   const normal = { x: -tangent.y, y: tangent.x };
   const side = index % 2 === 0 ? 1 : -1;
-  const offset = ROAD_HALF_WIDTH + type.h * 0.6 + 3;
+  const offset = ROAD_HALF_WIDTH + type.h * 0.6 + 4;
   const candidate = {
     x: center.x + normal.x * offset * side,
     y: center.y + normal.y * offset * side,
   };
 
-  if (pointNearAnyRoad(candidate) || hasBuildingCollision(candidate, type.w, type.h)) {
-    return;
+  // Keep buildings off other roads; current road clearance is handled by offset.
+  if (pointNearAnyRoad(candidate, roadId) || hasBuildingCollision(candidate, type.w, type.h)) {
+    return false;
   }
 
   state.buildings.push({
@@ -119,33 +128,51 @@ function maybePlaceBuilding(center, tangent, index) {
     h: type.h,
     color: type.color,
     rotation: Math.atan2(tangent.y, tangent.x),
+    spawnedAt: Date.now(),
   });
+  return true;
 }
 
 function spawnBuildingsForRoad(road) {
-  const points = sampleAlongLine(road.start, road.end, 26);
+  let points = sampleAlongLine(road.start, road.end, 20);
+  if (points.length === 0) {
+    points = [
+      {
+        x: (road.start.x + road.end.x) * 0.5,
+        y: (road.start.y + road.end.y) * 0.5,
+      },
+    ];
+  }
+
   const tangent = normalize({
     x: road.end.x - road.start.x,
     y: road.end.y - road.start.y,
   });
 
+  let added = 0;
   points.forEach((p, idx) => {
-    maybePlaceBuilding(p, tangent, idx);
+    if (maybePlaceBuilding(p, tangent, idx, road.id)) {
+      added += 1;
+    }
   });
+  return added;
 }
 
 export function addRoad(start, end) {
-  if (distance(start, end) < 12) {
-    return false;
+  if (distance(start, end) < ROAD_RULES.minLength) {
+    return { ok: false, buildingsAdded: 0 };
   }
 
-  state.roads.push({
+  const road = {
     id: nextId("road"),
     start: { ...start },
     end: { ...end },
-  });
+  };
+  state.roads.push(road);
 
+  // Spawn against original geometry before intersection splits rewrite the road list.
+  const buildingsAdded = spawnBuildingsForRoad(road);
   recomputeIntersections();
-  spawnBuildingsForRoad(state.roads[state.roads.length - 1]);
-  return true;
+
+  return { ok: true, buildingsAdded };
 }

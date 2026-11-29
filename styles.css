@@ -22,11 +22,13 @@ body {
   position: fixed;
   top: 16px;
   left: 16px;
-  width: 260px;
+  width: 280px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
   padding: 12px 14px;
   border: 1px solid #30363d;
   border-radius: 8px;
-  background: rgba(13, 17, 23, 0.88);
+  background: rgba(13, 17, 23, 0.9);
   z-index: 10;
 }
 
@@ -35,15 +37,36 @@ body {
   font-size: 18px;
 }
 
-.hud p {
-  margin: 6px 0;
+.hud h2 {
+  margin: 0 0 6px;
   font-size: 13px;
+  color: #9da7b3;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.hud-section {
+  margin: 0 0 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #21262d;
+}
+
+.hud p {
+  margin: 4px 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.hud strong {
+  color: #58a6ff;
 }
 
 .buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 4px;
 }
 
 button {
@@ -60,8 +83,22 @@ button:hover {
   filter: brightness(1.08);
 }
 
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: none;
+}
+
 #status {
   margin-top: 10px;
   min-height: 18px;
   color: #7ee787;
+}
+
+.metric-met {
+  color: #7ee787;
+}
+
+.metric-open {
+  color: #e6edf3;
 }

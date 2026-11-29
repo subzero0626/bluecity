@@ -1,0 +1,14 @@
+{
+  "name": "bluecity",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BlueCity web MVP prototype",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/mvp.test.mjs && node tests/playfix-top5.verify.mjs",
+    "test:browser": "node tests/browser-top5.verify.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.2.0"
+  }
+}
