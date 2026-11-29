@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BlueCity MVP Prototype</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <aside class="hud">
+      <h1>BlueCity MVP</h1>
+      <p>좌클릭 드래그: 도로 생성</p>
+      <p>우클릭 드래그: 카메라 이동</p>
+      <p>휠: 줌</p>
+      <div class="buttons">
+        <button id="saveBtn">저장</button>
+        <button id="loadBtn">불러오기</button>
+        <button id="clearBtn">초기화</button>
+      </div>
+      <p id="status"></p>
+    </aside>
+    <canvas id="cityCanvas" width="1400" height="900"></canvas>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+  </html>

@@ -1,0 +1,67 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: Arial, sans-serif;
+  background: #0d1117;
+  color: #e6edf3;
+}
+
+#cityCanvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  background: #11161f;
+  cursor: crosshair;
+}
+
+.hud {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  width: 260px;
+  padding: 12px 14px;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  background: rgba(13, 17, 23, 0.88);
+  z-index: 10;
+}
+
+.hud h1 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+
+.hud p {
+  margin: 6px 0;
+  font-size: 13px;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+button {
+  border: 1px solid #30363d;
+  background: #1f6feb;
+  color: white;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+button:hover {
+  filter: brightness(1.08);
+}
+
+#status {
+  margin-top: 10px;
+  min-height: 18px;
+  color: #7ee787;
+}
