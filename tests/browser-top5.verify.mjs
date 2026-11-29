@@ -40,6 +40,15 @@ assert.equal(hud.toast, true);
 assert.equal(hud.bars, true);
 assert.match(hud.modeChip, /도로/);
 
+const assetsHud = await page.evaluate(() => ({
+  modelViewers: document.querySelectorAll("model-viewer").length,
+  undoIcon: Boolean(document.querySelector("#undoBtn img.icon")),
+  houseGlb: document.querySelector('model-viewer[src*="building-house"]') != null,
+}));
+assert.equal(assetsHud.modelViewers >= 3, true);
+assert.equal(assetsHud.undoIcon, true);
+assert.equal(assetsHud.houseGlb, true);
+
 async function dragRoad(x1, y1, x2, y2) {
   await page.mouse.move(x1, y1);
   await page.mouse.down({ button: "left" });

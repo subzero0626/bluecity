@@ -33,8 +33,9 @@ python3 -m http.server 8080 --bind 127.0.0.1
 ## 외부 에셋
 
 - 정책: [`docs/assets-license.md`](./docs/assets-license.md)
+- 출처·라이선스 표: [`docs/assets-licenses.md`](./docs/assets-licenses.md)
 - 수용 목록: [`assets/registry.json`](./assets/registry.json)
-- 라이선스 확인된 무료 UI/로우폴리만 수용. 복제 금지 상업 게임 에셋은 거부.
+- Kenney CC0 GLB · Lucide ISC 아이콘 · 플랫 텍스처 적용. 복제 금지 상업 게임 에셋은 거부.
 
 ## 검증
 

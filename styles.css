@@ -246,6 +246,19 @@ body {
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.btn img.icon {
+  width: 14px;
+  height: 14px;
+  filter: invert(22%) sepia(35%) saturate(1400%) hue-rotate(198deg);
+}
+
+.btn--primary img.icon {
+  filter: brightness(0) invert(1);
 }
 
 .btn:hover {
@@ -328,6 +341,62 @@ body {
 
 .toast.is-info {
   background: var(--ui-blue-700);
+}
+
+.asset-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+  margin-top: 0.35rem;
+}
+
+.asset-card {
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: #f7faff;
+  padding: 0.35rem;
+  text-align: center;
+  min-height: 88px;
+}
+
+.asset-card model-viewer {
+  width: 100%;
+  height: 72px;
+  background: linear-gradient(180deg, #eef4ff 0%, #dde7f8 100%);
+  border-radius: 8px;
+  --progress-bar-color: var(--ui-blue-300);
+}
+
+.asset-card .label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  margin-top: 0.15rem;
+  font-size: 0.7rem;
+  color: var(--ui-muted);
+}
+
+.asset-card .label img {
+  width: 12px;
+  height: 12px;
+  filter: invert(28%) sepia(40%) saturate(1200%) hue-rotate(198deg);
+}
+
+.swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+}
+
+.swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid rgba(13, 42, 102, 0.18);
+  background-size: cover;
+  background-position: center;
 }
 
 @media (max-width: 720px) {

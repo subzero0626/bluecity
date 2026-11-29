@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const store = new Map();
 globalThis.localStorage = {
@@ -117,12 +117,43 @@ check("6) UI feedback/progress/mode from PR#1 are present", () => {
 
 check("7) asset license policy docs exist", () => {
   const policy = readFileSync(new URL("../docs/assets-license.md", import.meta.url), "utf8");
+  const licenses = readFileSync(new URL("../docs/assets-licenses.md", import.meta.url), "utf8");
   const registry = JSON.parse(
     readFileSync(new URL("../assets/registry.json", import.meta.url), "utf8")
   );
   assert.match(policy, /복제/);
   assert.match(policy, /registry\.json/);
+  assert.match(licenses, /Kenney/);
+  assert.match(licenses, /Lucide/);
+  assert.match(licenses, /CC0/);
   assert.ok(Array.isArray(registry.assets));
+  assert.ok(registry.assets.length >= 4);
+});
+
+check("8) Kenney/Lucide assets are vendored", () => {
+  const required = [
+    "../assets/models/house/building-house.glb",
+    "../assets/models/shop/building-shop.glb",
+    "../assets/models/tower/building-tower.glb",
+    "../assets/models/tree-small/tree-small.glb",
+    "../assets/models/tree-large/tree-large.glb",
+    "../assets/models/car/car-sedan.glb",
+    "../assets/icons/undo.svg",
+    "../assets/icons/save.svg",
+    "../assets/icons/load.svg",
+    "../assets/icons/clear.svg",
+    "../assets/textures/flat-house.png",
+    "../assets/textures/kenney-colormap.png",
+    "../assets/licenses/lucide-ISC.txt",
+    "../assets/licenses/CC0-1.0-legalcode.txt",
+  ];
+  for (const rel of required) {
+    assert.equal(existsSync(new URL(rel, import.meta.url)), true, `missing ${rel}`);
+  }
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /model-viewer/);
+  assert.match(html, /assets\/icons\/undo\.svg/);
+  assert.match(html, /building-house\.glb/);
 });
 
 const failed = results.filter((r) => !r.ok);

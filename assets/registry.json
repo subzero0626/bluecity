@@ -1,3 +1,59 @@
 {
-  "assets": []
+  "assets": [
+    {
+      "id": "kenney-city-kit-suburban",
+      "name": "Kenney City Kit Suburban (house/shop/trees)",
+      "type": "lowpoly",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://kenney.nl/assets/city-kit-suburban",
+      "verifiedAt": "2026-11-29",
+      "paths": [
+        "assets/models/house/",
+        "assets/models/shop/",
+        "assets/models/tree-small/",
+        "assets/models/tree-large/"
+      ],
+      "notes": "See docs/assets-licenses.md and assets/licenses/kenney-city-kit-suburban-License.txt"
+    },
+    {
+      "id": "kenney-city-kit-commercial",
+      "name": "Kenney City Kit Commercial (tower)",
+      "type": "lowpoly",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://kenney.nl/assets/city-kit-commercial",
+      "verifiedAt": "2026-11-29",
+      "paths": ["assets/models/tower/"],
+      "notes": "See assets/licenses/kenney-city-kit-commercial-License.txt"
+    },
+    {
+      "id": "kenney-car-kit",
+      "name": "Kenney Car Kit (sedan)",
+      "type": "lowpoly",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://kenney.nl/assets/car-kit",
+      "verifiedAt": "2026-11-29",
+      "paths": ["assets/models/car/"],
+      "notes": "See assets/licenses/kenney-car-kit-License.txt"
+    },
+    {
+      "id": "lucide-icons",
+      "name": "Lucide UI icons",
+      "type": "ui",
+      "license": "ISC",
+      "sourceUrl": "https://lucide.dev",
+      "verifiedAt": "2026-11-29",
+      "paths": ["assets/icons/"],
+      "notes": "See assets/licenses/lucide-ISC.txt — keep attribution"
+    },
+    {
+      "id": "bluecity-flat-textures",
+      "name": "BlueCity flat color textures",
+      "type": "ui",
+      "license": "project-original",
+      "sourceUrl": "https://github.com/subzero0626/bluecity",
+      "verifiedAt": "2026-11-29",
+      "paths": ["assets/textures/flat-*.png"],
+      "notes": "Project-authored UI#1 token colors"
+    }
+  ]
 }
