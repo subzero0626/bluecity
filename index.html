@@ -15,28 +15,68 @@
       <div class="topbar__status">
         <span class="chip">2.5D 고정 사선</span>
         <span class="chip">로우폴리 스타일</span>
+        <span id="modeChip" class="chip chip--mode">배치 모드</span>
       </div>
     </header>
 
     <main class="layout">
       <aside class="panel panel--left">
-        <h2>1) 배치 오브젝트 선택</h2>
+        <h2>1) 모드 &amp; 오브젝트</h2>
         <p class="panel__hint">
-          파랑 중심 UI, 월드 오브젝트는 다양한 색을 유지합니다.
+          모드를 먼저 고른 뒤, 월드 타일을 클릭하세요.
         </p>
+
+        <div class="mode-switch" role="group" aria-label="조작 모드">
+          <button
+            id="modePlaceBtn"
+            class="mode-btn is-active"
+            type="button"
+            data-mode="place"
+          >
+            배치
+          </button>
+          <button
+            id="modeSelectBtn"
+            class="mode-btn"
+            type="button"
+            data-mode="select"
+          >
+            선택
+          </button>
+        </div>
+        <p id="modeHint" class="mode-hint">빈 타일에 오브젝트를 놓습니다.</p>
+
         <div id="palette" class="palette" aria-label="오브젝트 팔레트"></div>
       </aside>
 
       <section class="world-wrap">
         <div class="world-head">
-          <h2>2) 월드 배치 / 선택</h2>
-          <p>타일 클릭: 선택된 오브젝트 배치, 이미 배치된 오브젝트 클릭: 선택</p>
+          <div class="world-head__row">
+            <h2>2) 월드 배치 / 선택</h2>
+            <div class="progress" aria-live="polite">
+              <span class="progress__label">목표</span>
+              <strong id="progressText">0 / 8</strong>
+              <div class="progress__track" aria-hidden="true">
+                <div id="progressBar" class="progress__bar" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+          <p id="worldHint">
+            배치 모드: 빈 타일 클릭으로 배치 · 점유 타일은 실패 안내
+          </p>
         </div>
-        <div id="world" class="world" aria-label="isometric world grid"></div>
+
+        <div class="world-stage">
+          <div id="world" class="world" aria-label="isometric world grid"></div>
+        </div>
+
+        <p id="statusLine" class="status-line" role="status" aria-live="polite">
+          준비됨 · 배치할 오브젝트를 고르세요
+        </p>
       </section>
 
       <aside class="panel panel--right">
-        <h2>3) 선택 상세 & 저장</h2>
+        <h2>3) 선택 상세 &amp; 저장</h2>
         <div class="inspector">
           <p class="inspector__label">현재 선택</p>
           <div id="selectionInfo" class="inspector__value">선택된 오브젝트 없음</div>
@@ -45,7 +85,8 @@
         <div class="save-box">
           <label for="saveName">저장 이름</label>
           <input id="saveName" type="text" placeholder="예: 강변 공원 배치안" />
-          <button id="saveBtn" class="btn btn--primary">저장</button>
+          <button id="saveBtn" class="btn btn--primary" type="button">저장</button>
+          <p id="saveStatus" class="save-status" aria-live="polite"></p>
         </div>
 
         <div>
@@ -55,6 +96,8 @@
       </aside>
     </main>
 
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
     <script src="./app.js"></script>
   </body>
-  </html>
+</html>
