@@ -5,8 +5,9 @@
   "description": "BlueCity web MVP prototype",
   "type": "module",
   "scripts": {
-    "test": "node tests/mvp.test.mjs && node tests/playfix-top5.verify.mjs",
+    "test": "node tests/mvp.test.mjs && node tests/playfix-top5.verify.mjs && node tests/decorations.test.mjs",
     "test:browser": "node tests/browser-top5.verify.mjs",
+    "test:decorate": "node tests/decorate.browser.mjs",
     "test:all": "npm test && npm run test:browser"
   },
   "devDependencies": {

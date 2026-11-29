@@ -1,4 +1,15 @@
 import { addRoad, ROAD_RULES } from "./city.js";
+import {
+  beginPlacement,
+  cancelPlacement,
+  commitPlacement,
+  decorationAt,
+  deleteDecoration,
+  getDecorationSpec,
+  getPlacement,
+  moveDecoration,
+  placementBlockReason,
+} from "./decorations.js";
 import { quantizeDirection, screenToWorld, worldToScreen } from "./geometry.js";
 import {
   advanceGoalStage,
@@ -37,6 +48,13 @@ const modeChipEl = document.getElementById("modeChip");
 const modeHintEl = document.getElementById("modeHint");
 const hudEl = document.querySelector(".hud.panel");
 const hudToggleBtn = document.getElementById("hudToggleBtn");
+const placeTreeBtn = document.getElementById("placeTreeBtn");
+const placeParkBtn = document.getElementById("placeParkBtn");
+const placeFountainBtn = document.getElementById("placeFountainBtn");
+const cancelPlaceBtn = document.getElementById("cancelPlaceBtn");
+const moveDecoBtn = document.getElementById("moveDecoBtn");
+const deleteDecoBtn = document.getElementById("deleteDecoBtn");
+const metricDecorations = document.getElementById("metricDecorations");
 
 const camera = {
   offsetX: canvas.width * 0.5,
@@ -51,6 +69,24 @@ const input = {
   dragCurrentWorld: null,
   panStartScreen: null,
   panStartOffset: null,
+  hoverWorld: null,
+};
+
+const decorate = {
+  tool: "road",
+  movingId: null,
+  previewCenter: null,
+  pointerStart: null,
+};
+
+const BLOCK_REASON = {
+  road: "도로 위에는 놓을 수 없습니다",
+  building: "건물과 겹칩니다",
+  overlap: "다른 장식과 겹칩니다",
+  unknown_kind: "없는 장식입니다",
+  invalid_point: "놓을 수 없는 위치입니다",
+  no_draft: "배치할 장식을 먼저 고르세요",
+  missing: "장식을 찾지 못했습니다",
 };
 
 const BUILDING_FLASH_MS = 1200;
@@ -136,10 +172,23 @@ function setModeUI(mode) {
     modeChipEl.textContent = "카메라 이동";
     modeChipEl.className = "chip chip--mode is-pan";
     modeHintEl.textContent = "우클릭 드래그로 카메라를 이동합니다.";
+  } else if (mode === "place") {
+    const spec = getDecorationSpec(getPlacement()?.kind);
+    modeChipEl.textContent = `${spec?.label ?? "장식"} 배치`;
+    modeChipEl.className = "chip chip--mode is-draw";
+    modeHintEl.textContent = "클릭한 빈 곳에 놓습니다. 배치 취소 또는 Esc로 도로 그리기로 돌아갑니다.";
+  } else if (mode === "move") {
+    modeChipEl.textContent = "장식 이동";
+    modeChipEl.className = "chip chip--mode is-pan";
+    modeHintEl.textContent = "장식을 끌어 빈 곳에 놓습니다. Esc로 취소합니다.";
+  } else if (mode === "delete") {
+    modeChipEl.textContent = "장식 삭제";
+    modeChipEl.className = "chip chip--mode is-pan";
+    modeHintEl.textContent = "지울 장식을 클릭합니다. Esc로 도로 그리기로 돌아갑니다.";
   } else {
     modeChipEl.textContent = "도로 그리기";
     modeChipEl.className = "chip chip--mode";
-    modeHintEl.textContent = "좌클릭 드래그: 도로 생성 · 우클릭 드래그: 카메라 · 휠: 줌";
+    modeHintEl.textContent = "좌클릭 드래그: 도로 · 우클릭: 카메라 · 휠: 줌 · 꾸미기: 나무·공원·분수";
   }
 }
 
@@ -184,6 +233,13 @@ function renderSaveList(newestId = null) {
         showToast("저장된 데이터 없음", "err");
         return;
       }
+      cancelPlacement();
+      decorate.tool = "road";
+      decorate.movingId = null;
+      decorate.previewCenter = null;
+      syncDecorateButtons();
+      setModeUI("idle");
+      canvas.style.cursor = "crosshair";
       setStatus(`불러오기 완료 · ${result.name}`, "ok");
       setSaveStatus(`불러옴 · ${result.name}`);
       showToast(`불러옴: ${result.name}`, "ok");
@@ -239,6 +295,7 @@ function refreshHud() {
     metricGoal.className = "goal-line";
   }
 
+  metricDecorations.textContent = `장식 ${state.decorations.length}`;
   undoBtn.disabled = !canUndo();
   renderSaveList();
 }
@@ -410,6 +467,97 @@ function drawBuildings() {
   }
 }
 
+function drawOneDecoration(deco, alpha, invalid) {
+  const spec = getDecorationSpec(deco.kind) || {
+    radius: deco.radius || 8,
+    color: deco.color || "#67b85a",
+    trunk: "#8a5a32",
+    accent: "#3e8f45",
+    stone: "#d7d0c4",
+    jet: "#e7fbff",
+  };
+  const center = worldToScreen(deco.center, camera);
+  const r = spec.radius * camera.zoom;
+  ctx.save();
+  ctx.translate(center.x, center.y);
+  ctx.globalAlpha = alpha;
+
+  if (deco.kind === "park") {
+    ctx.fillStyle = fillPatternOrColor(textures.park, spec.color);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = spec.accent;
+    ctx.beginPath();
+    ctx.arc(-r * 0.32, -r * 0.02, r * 0.16, 0, Math.PI * 2);
+    ctx.arc(r * 0.28, r * 0.08, r * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (deco.kind === "fountain") {
+    ctx.fillStyle = spec.stone;
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.08, r, r * 0.48, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = spec.color;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.58, r * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = spec.jet;
+    ctx.fillRect(-r * 0.06, -r * 0.72, r * 0.12, r * 0.62);
+  } else {
+    ctx.fillStyle = spec.trunk;
+    ctx.fillRect(-r * 0.1, -r * 0.05, r * 0.2, r * 0.55);
+    ctx.fillStyle = fillPatternOrColor(textures.park, spec.color);
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.28, r * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (invalid) {
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = "#c44747";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.52, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawPlacedDecorations(kind) {
+  for (const deco of state.decorations) {
+    if (deco.kind !== kind || deco.id === decorate.movingId) {
+      continue;
+    }
+    drawOneDecoration(deco, 1, false);
+  }
+}
+
+function drawDecorationGhost() {
+  if (decorate.tool === "move" && decorate.movingId && decorate.previewCenter) {
+    const original = state.decorations.find((item) => item.id === decorate.movingId);
+    if (original) {
+      const blocked = placementBlockReason(original.kind, decorate.previewCenter, original.id);
+      drawOneDecoration({ ...original, center: decorate.previewCenter }, 0.85, Boolean(blocked));
+    }
+  }
+
+  if (decorate.tool === "place" && input.hoverWorld && getPlacement()) {
+    const kind = getPlacement().kind;
+    const spec = getDecorationSpec(kind);
+    const blocked = placementBlockReason(kind, input.hoverWorld);
+    drawOneDecoration(
+      {
+        kind,
+        center: input.hoverWorld,
+        radius: spec.radius,
+        color: spec.color,
+      },
+      0.55,
+      Boolean(blocked)
+    );
+  }
+}
+
 function drawIntersections() {
   for (const ix of state.intersections) {
     const p = worldToScreen(ix.point, camera);
@@ -424,6 +572,7 @@ function draw() {
   resizeCanvasToDisplaySize();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   drawGrid();
+  drawPlacedDecorations("park");
   drawBuildings();
 
   for (const road of state.roads) {
@@ -434,6 +583,9 @@ function draw() {
     drawRoad(input.dragStartWorld, input.dragCurrentWorld, COLOR_ROAD_PREVIEW, 6);
   }
 
+  drawPlacedDecorations("tree");
+  drawPlacedDecorations("fountain");
+  drawDecorationGhost();
   drawIntersections();
   requestAnimationFrame(draw);
 }
@@ -445,8 +597,157 @@ function getScreenPoint(event) {
   return { x, y };
 }
 
+function screenDistance(a, b) {
+  if (!a || !b) {
+    return Infinity;
+  }
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function syncDecorateButtons() {
+  const placement = getPlacement();
+  const pairs = [
+    [placeTreeBtn, decorate.tool === "place" && placement?.kind === "tree"],
+    [placeParkBtn, decorate.tool === "place" && placement?.kind === "park"],
+    [placeFountainBtn, decorate.tool === "place" && placement?.kind === "fountain"],
+    [moveDecoBtn, decorate.tool === "move"],
+    [deleteDecoBtn, decorate.tool === "delete"],
+  ];
+  for (const [button, active] of pairs) {
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+  }
+}
+
+function resetDecorateTool(announce) {
+  const active = decorate.tool !== "road" || getPlacement() != null;
+  cancelPlacement();
+  decorate.tool = "road";
+  decorate.movingId = null;
+  decorate.previewCenter = null;
+  decorate.pointerStart = null;
+  syncDecorateButtons();
+  setModeUI("idle");
+  canvas.style.cursor = "crosshair";
+  if (announce && active) {
+    setStatus("배치를 취소했습니다.", "info");
+    showToast("배치 취소", "info");
+  }
+}
+
+function selectPlace(kind) {
+  const started = beginPlacement(kind);
+  if (!started.ok) {
+    setStatus("고를 수 없는 장식입니다.", "err");
+    showToast("고를 수 없는 장식", "err");
+    return;
+  }
+  decorate.tool = "place";
+  decorate.movingId = null;
+  decorate.previewCenter = null;
+  syncDecorateButtons();
+  setModeUI("place");
+  canvas.style.cursor = "copy";
+  const spec = getDecorationSpec(kind);
+  setStatus(`${spec.label} 배치 · 빈 곳을 클릭하세요.`, "info");
+}
+
+function selectMoveTool() {
+  cancelPlacement();
+  decorate.tool = "move";
+  decorate.movingId = null;
+  decorate.previewCenter = null;
+  syncDecorateButtons();
+  setModeUI("move");
+  canvas.style.cursor = "grab";
+  setStatus("옮길 장식을 끌어 주세요.", "info");
+}
+
+function selectDeleteTool() {
+  cancelPlacement();
+  decorate.tool = "delete";
+  decorate.movingId = null;
+  decorate.previewCenter = null;
+  syncDecorateButtons();
+  setModeUI("delete");
+  canvas.style.cursor = "not-allowed";
+  setStatus("지울 장식을 클릭하세요.", "info");
+}
+
+function rejectPlacement(reason) {
+  const message = BLOCK_REASON[reason] || "놓을 수 없습니다";
+  setStatus(message, "err");
+  showToast(message, "err");
+}
+
+function placeAt(world) {
+  const placement = getPlacement();
+  if (!placement) {
+    rejectPlacement("no_draft");
+    return;
+  }
+  const blocked = placementBlockReason(placement.kind, world);
+  if (blocked) {
+    rejectPlacement(blocked);
+    return;
+  }
+  pushHistory();
+  const result = commitPlacement(world);
+  if (!result.ok) {
+    dropLastHistory();
+    rejectPlacement(result.reason);
+    return;
+  }
+  const spec = getDecorationSpec(result.decoration.kind);
+  setStatus(`${spec.label} 배치`, "ok");
+  showToast(`${spec.label} 배치`, "ok");
+  refreshHud();
+}
+
+function moveAt(id, world) {
+  const blocked = placementBlockReason(
+    state.decorations.find((item) => item.id === id)?.kind,
+    world,
+    id
+  );
+  if (blocked) {
+    rejectPlacement(blocked);
+    return;
+  }
+  pushHistory();
+  const result = moveDecoration(id, world);
+  if (!result.ok) {
+    dropLastHistory();
+    rejectPlacement(result.reason);
+    return;
+  }
+  setStatus("장식을 옮겼습니다.", "ok");
+  showToast("장식 이동", "ok");
+  refreshHud();
+}
+
+function deleteAt(world) {
+  const hit = decorationAt(world);
+  if (!hit) {
+    setStatus("지울 장식이 없습니다.", "info");
+    showToast("장식이 없는 곳입니다", "info");
+    return;
+  }
+  const spec = getDecorationSpec(hit.kind);
+  pushHistory();
+  if (!deleteDecoration(hit.id)) {
+    dropLastHistory();
+    return;
+  }
+  setStatus(`${spec?.label ?? "장식"} 삭제`, "ok");
+  showToast("장식을 지웠습니다", "ok");
+  refreshHud();
+}
+
 function performUndo() {
   const ok = undo();
+  decorate.movingId = null;
+  decorate.previewCenter = null;
   if (!ok) {
     setStatus("되돌릴 작업이 없습니다.", "err");
     showToast("되돌릴 작업이 없습니다", "err");
@@ -474,6 +775,30 @@ canvas.addEventListener("mousedown", (event) => {
 
   const screen = getScreenPoint(event);
   const world = screenToWorld(screen, camera);
+  decorate.pointerStart = screen;
+
+  if (decorate.tool === "place") {
+    input.hoverWorld = world;
+    return;
+  }
+
+  if (decorate.tool === "move") {
+    const hit = decorationAt(world);
+    if (!hit) {
+      setStatus("옮길 장식을 집으세요.", "info");
+      showToast("장식을 먼저 집으세요", "info");
+      return;
+    }
+    decorate.movingId = hit.id;
+    decorate.previewCenter = { ...hit.center };
+    canvas.style.cursor = "grabbing";
+    return;
+  }
+
+  if (decorate.tool === "delete") {
+    return;
+  }
+
   input.drawingRoad = true;
   input.dragStartWorld = world;
   input.dragCurrentWorld = world;
@@ -486,6 +811,16 @@ canvas.addEventListener("mousemove", (event) => {
   if (input.panning && input.panStartScreen && input.panStartOffset) {
     camera.offsetX = input.panStartOffset.x + (screen.x - input.panStartScreen.x);
     camera.offsetY = input.panStartOffset.y + (screen.y - input.panStartScreen.y);
+    return;
+  }
+
+  if (decorate.tool === "move" && decorate.movingId) {
+    decorate.previewCenter = screenToWorld(screen, camera);
+    return;
+  }
+
+  if (decorate.tool === "place") {
+    input.hoverWorld = screenToWorld(screen, camera);
     return;
   }
 
@@ -504,7 +839,47 @@ canvas.addEventListener("mousemove", (event) => {
 window.addEventListener("mouseup", (event) => {
   if (event.button === 2) {
     input.panning = false;
-    setModeUI("idle");
+    if (decorate.tool === "place") {
+      setModeUI("place");
+    } else if (decorate.tool === "move") {
+      setModeUI("move");
+      canvas.style.cursor = "grab";
+    } else if (decorate.tool === "delete") {
+      setModeUI("delete");
+    } else {
+      setModeUI("idle");
+    }
+    return;
+  }
+
+  const screen = getScreenPoint(event);
+  const world = screenToWorld(screen, camera);
+  const click = screenDistance(decorate.pointerStart, screen) < 14;
+
+  if (decorate.tool === "place" && event.button === 0) {
+    decorate.pointerStart = null;
+    if (click) {
+      placeAt(world);
+    }
+    return;
+  }
+
+  if (decorate.tool === "move" && event.button === 0 && decorate.movingId) {
+    const id = decorate.movingId;
+    const next = decorate.previewCenter ? { ...decorate.previewCenter } : world;
+    decorate.movingId = null;
+    decorate.previewCenter = null;
+    decorate.pointerStart = null;
+    canvas.style.cursor = "grab";
+    moveAt(id, next);
+    return;
+  }
+
+  if (decorate.tool === "delete" && event.button === 0) {
+    decorate.pointerStart = null;
+    if (click) {
+      deleteAt(world);
+    }
     return;
   }
 
@@ -554,6 +929,10 @@ canvas.addEventListener(
 );
 
 window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    resetDecorateTool(true);
+    return;
+  }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
     event.preventDefault();
     performUndo();
@@ -578,11 +957,25 @@ saveBtn.addEventListener("click", () => {
 clearBtn.addEventListener("click", () => {
   pushHistory();
   resetState();
+  cancelPlacement();
+  decorate.tool = "road";
+  decorate.movingId = null;
+  decorate.previewCenter = null;
+  syncDecorateButtons();
+  setModeUI("idle");
+  canvas.style.cursor = "crosshair";
   setStatus("초기화 완료 (Undo로 복구 가능)", "info");
   setSaveStatus("");
   showToast("월드 초기화", "info");
   refreshHud();
 });
+
+placeTreeBtn.addEventListener("click", () => selectPlace("tree"));
+placeParkBtn.addEventListener("click", () => selectPlace("park"));
+placeFountainBtn.addEventListener("click", () => selectPlace("fountain"));
+cancelPlaceBtn.addEventListener("click", () => resetDecorateTool(true));
+moveDecoBtn.addEventListener("click", () => selectMoveTool());
+deleteDecoBtn.addEventListener("click", () => selectDeleteTool());
 
 undoBtn.addEventListener("click", () => {
   performUndo();
