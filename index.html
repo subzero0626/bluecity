@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>BlueCity MVP Prototype</title>
     <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
   </head>
   <body>
     <aside class="hud">
-      <h1>BlueCity MVP</h1>
+      <h1><span class="brand-dot" aria-hidden="true"></span>BlueCity MVP</h1>
 
       <section class="hud-section">
         <h2>조작</h2>
@@ -34,11 +35,77 @@
         <p id="metricGoal">목표: 도로·건물·교차로 달성</p>
       </section>
 
+      <section class="hud-section">
+        <h2>외부 애셋 미리보기</h2>
+        <p>Kenney CC0 GLB · Lucide ISC 아이콘</p>
+        <div class="asset-strip" aria-label="외부 모델 미리보기">
+          <div class="asset-card">
+            <model-viewer
+              src="./assets/models/house/building-house.glb"
+              alt="Kenney suburban house"
+              camera-controls
+              auto-rotate
+              rotation-per-second="20deg"
+              touch-action="pan-y"
+              interaction-prompt="none"
+              shadow-intensity="0.6"
+              exposure="1.35"
+              environment-image="neutral"
+              camera-orbit="35deg 65deg 105%"
+              field-of-view="28deg"
+            ></model-viewer>
+            <div class="label"><img src="./assets/icons/building.svg" alt="" />주택</div>
+          </div>
+          <div class="asset-card">
+            <model-viewer
+              src="./assets/models/tree-small/tree-small.glb"
+              alt="Kenney tree"
+              camera-controls
+              auto-rotate
+              rotation-per-second="20deg"
+              touch-action="pan-y"
+              interaction-prompt="none"
+              shadow-intensity="0.6"
+              exposure="1.35"
+              environment-image="neutral"
+              camera-orbit="30deg 70deg 120%"
+              field-of-view="28deg"
+            ></model-viewer>
+            <div class="label"><img src="./assets/icons/tree.svg" alt="" />나무</div>
+          </div>
+          <div class="asset-card">
+            <model-viewer
+              src="./assets/models/car/car-sedan.glb"
+              alt="Kenney sedan"
+              camera-controls
+              auto-rotate
+              rotation-per-second="25deg"
+              touch-action="pan-y"
+              interaction-prompt="none"
+              shadow-intensity="0.6"
+              exposure="1.35"
+              environment-image="neutral"
+              camera-orbit="40deg 70deg 110%"
+              field-of-view="28deg"
+            ></model-viewer>
+            <div class="label"><img src="./assets/icons/car.svg" alt="" />자동차</div>
+          </div>
+        </div>
+        <div class="swatch-row" aria-label="플랫 텍스처 스와치">
+          <div class="swatch" style="background-image:url('./assets/textures/flat-house.png')" title="house"></div>
+          <div class="swatch" style="background-image:url('./assets/textures/flat-market.png')" title="market"></div>
+          <div class="swatch" style="background-image:url('./assets/textures/flat-office.png')" title="office"></div>
+          <div class="swatch" style="background-image:url('./assets/textures/flat-park.png')" title="park"></div>
+          <div class="swatch" style="background-image:url('./assets/textures/flat-road.png')" title="road"></div>
+          <div class="swatch" style="background-image:url('./assets/textures/kenney-colormap.png')" title="kenney colormap"></div>
+        </div>
+      </section>
+
       <div class="buttons">
-        <button id="undoBtn">Undo</button>
-        <button id="saveBtn">저장</button>
-        <button id="loadBtn">불러오기</button>
-        <button id="clearBtn">초기화</button>
+        <button id="undoBtn"><img class="icon" src="./assets/icons/undo.svg" alt="" />Undo</button>
+        <button id="saveBtn"><img class="icon" src="./assets/icons/save.svg" alt="" />저장</button>
+        <button id="loadBtn"><img class="icon" src="./assets/icons/load.svg" alt="" />불러오기</button>
+        <button id="clearBtn"><img class="icon" src="./assets/icons/clear.svg" alt="" />초기화</button>
       </div>
       <p id="status"></p>
     </aside>

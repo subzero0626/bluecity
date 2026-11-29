@@ -41,9 +41,53 @@ const input = {
 
 const BUILDING_FLASH_MS = 1200;
 
+const textures = {
+  groundTop: null,
+  groundLeft: null,
+  groundRight: null,
+  house: null,
+  market: null,
+  office: null,
+  park: null,
+  road: null,
+};
+
+const TEXTURE_BY_TYPE = {
+  house: "house",
+  shop: "market",
+  tower: "office",
+};
+
+function loadTextures() {
+  const entries = [
+    ["groundTop", "./assets/textures/flat-ground-top.png"],
+    ["groundLeft", "./assets/textures/flat-ground-left.png"],
+    ["groundRight", "./assets/textures/flat-ground-right.png"],
+    ["house", "./assets/textures/flat-house.png"],
+    ["market", "./assets/textures/flat-market.png"],
+    ["office", "./assets/textures/flat-office.png"],
+    ["park", "./assets/textures/flat-park.png"],
+    ["road", "./assets/textures/flat-road.png"],
+  ];
+  return Promise.all(
+    entries.map(
+      ([key, src]) =>
+        new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            textures[key] = img;
+            resolve();
+          };
+          img.onerror = () => resolve();
+          img.src = src;
+        })
+    )
+  );
+}
+
 function setStatus(message, isError = false) {
   statusEl.textContent = message;
-  statusEl.style.color = isError ? "#ff7b72" : "#7ee787";
+  statusEl.style.color = isError ? "#c44747" : "#2f9e5f";
 }
 
 function refreshHud() {
@@ -78,7 +122,7 @@ function resizeCanvasToDisplaySize() {
 }
 
 function drawGrid() {
-  ctx.strokeStyle = "#1f2833";
+  ctx.strokeStyle = "rgba(13, 42, 102, 0.12)";
   ctx.lineWidth = 1;
 
   for (let x = -600; x <= 600; x += 30) {
@@ -103,13 +147,85 @@ function drawGrid() {
 function drawRoad(start, end, color = "#8b949e", width = 10) {
   const s = worldToScreen(start, camera);
   const e = worldToScreen(end, camera);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
+  ctx.strokeStyle = color === "#8b949e" ? fillPatternOrColor(textures.road, color) : color;
+  ctx.lineWidth = width * camera.zoom;
   ctx.lineCap = "round";
   ctx.beginPath();
   ctx.moveTo(s.x, s.y);
   ctx.lineTo(e.x, e.y);
   ctx.stroke();
+}
+
+function shade(hex, factor) {
+  const n = hex.replace("#", "");
+  const r = Math.min(255, Math.max(0, Math.round(parseInt(n.slice(0, 2), 16) * factor)));
+  const g = Math.min(255, Math.max(0, Math.round(parseInt(n.slice(2, 4), 16) * factor)));
+  const b = Math.min(255, Math.max(0, Math.round(parseInt(n.slice(4, 6), 16) * factor)));
+  return `rgb(${r},${g},${b})`;
+}
+
+function fillPatternOrColor(img, fallback) {
+  if (img) {
+    const pattern = ctx.createPattern(img, "repeat");
+    if (pattern) {
+      return pattern;
+    }
+  }
+  return fallback;
+}
+
+function drawIsoBuilding(b, pulse) {
+  const scale = camera.zoom * pulse;
+  const halfW = b.w * 0.55 * scale;
+  const halfD = b.h * 0.45 * scale;
+  const height = Math.max(b.w, b.h) * 0.9 * scale;
+  const textureKey = TEXTURE_BY_TYPE[b.type] || "house";
+  const topFill = fillPatternOrColor(textures[textureKey], b.color);
+  const leftFill = shade(b.color, 0.78);
+  const rightFill = shade(b.color, 0.92);
+
+  // isometric prism: top / left / right faces
+  ctx.beginPath();
+  ctx.moveTo(0, -halfD - height);
+  ctx.lineTo(halfW, -height);
+  ctx.lineTo(0, halfD - height);
+  ctx.lineTo(-halfW, -height);
+  ctx.closePath();
+  ctx.fillStyle = topFill;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(-halfW, -height);
+  ctx.lineTo(0, halfD - height);
+  ctx.lineTo(0, halfD);
+  ctx.lineTo(-halfW, 0);
+  ctx.closePath();
+  ctx.fillStyle = leftFill;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(halfW, -height);
+  ctx.lineTo(0, halfD - height);
+  ctx.lineTo(0, halfD);
+  ctx.lineTo(halfW, 0);
+  ctx.closePath();
+  ctx.fillStyle = rightFill;
+  ctx.fill();
+}
+
+function drawTreeNear(center, seed) {
+  const scale = camera.zoom;
+  const ox = ((seed % 5) - 2) * 4 * scale;
+  const oy = ((seed % 3) - 1) * 3 * scale;
+  ctx.save();
+  ctx.translate(center.x + ox, center.y + oy);
+  ctx.fillStyle = shade("#8b5a2b", 0.95);
+  ctx.fillRect(-1.2 * scale, 0, 2.4 * scale, 5 * scale);
+  ctx.fillStyle = fillPatternOrColor(textures.park, "#68c56a");
+  ctx.beginPath();
+  ctx.arc(0, -2 * scale, 5.5 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawBuildings() {
@@ -120,16 +236,29 @@ function drawBuildings() {
     const flashing = age < BUILDING_FLASH_MS;
     const pulse = flashing ? 1 + Math.sin((age / BUILDING_FLASH_MS) * Math.PI * 4) * 0.18 : 1;
 
+    if (b.type === "house") {
+      drawTreeNear(center, b.id.length + Math.floor(b.center.x));
+    }
+
     ctx.save();
     ctx.translate(center.x, center.y);
-    ctx.rotate(b.rotation + Math.PI * 0.25);
-    ctx.scale(pulse, pulse);
-    ctx.fillStyle = b.color;
-    ctx.fillRect(-b.w * 0.5, -b.h * 0.5, b.w, b.h);
+    drawIsoBuilding(b, pulse);
     if (flashing) {
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 2;
-      ctx.strokeRect(-b.w * 0.5, -b.h * 0.5, b.w, b.h);
+      const scale = camera.zoom * pulse;
+      const halfW = b.w * 0.55 * scale;
+      const halfD = b.h * 0.45 * scale;
+      const height = Math.max(b.w, b.h) * 0.9 * scale;
+      ctx.beginPath();
+      ctx.moveTo(0, -halfD - height);
+      ctx.lineTo(halfW, -height);
+      ctx.lineTo(halfW, 0);
+      ctx.lineTo(0, halfD);
+      ctx.lineTo(-halfW, 0);
+      ctx.lineTo(-halfW, -height);
+      ctx.closePath();
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -138,9 +267,9 @@ function drawBuildings() {
 function drawIntersections() {
   for (const ix of state.intersections) {
     const p = worldToScreen(ix.point, camera);
-    ctx.fillStyle = "#f2cc60";
+    ctx.fillStyle = "#ffd166";
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 4 * camera.zoom, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -156,7 +285,7 @@ function draw() {
   }
 
   if (input.drawingRoad && input.dragStartWorld && input.dragCurrentWorld) {
-    drawRoad(input.dragStartWorld, input.dragCurrentWorld, "#58a6ff", 6);
+    drawRoad(input.dragStartWorld, input.dragCurrentWorld, "#2d6bff", 6);
   }
 
   drawIntersections();
@@ -303,4 +432,5 @@ undoBtn.addEventListener("click", () => {
 
 setStatus(`준비 완료 · 스냅 ${ROAD_RULES.snapDeg}° / 최소길이 ${ROAD_RULES.minLength}`);
 refreshHud();
+loadTextures();
 draw();

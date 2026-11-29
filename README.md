@@ -2,6 +2,8 @@
 
 도시 창작 게임 웹 MVP 프로토타입입니다.
 
+UI는 PR#1 파랑 톤을 유지하고, 외부 무료 애셋(Kenney CC0 GLB · Lucide ISC 아이콘 · 단색 플랫 텍스처)을 적용합니다. 출처·라이선스는 [`docs/assets-licenses.md`](./docs/assets-licenses.md)를 참고하세요.
+
 ## 실행 방법
 
 정적 파일만 사용하므로 간단한 HTTP 서버로 실행합니다.
