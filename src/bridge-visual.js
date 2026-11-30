@@ -5,8 +5,9 @@ const SHAPE = {
   towerWidth: 0.28,
   towerTop: 1.9,
   towerBelow: 0.24,
-  deckThick: 0.2,
-  cableDrop: 3.5,
+  deckThick: 0.52,
+  deckCenter: -1.02,
+  cableDrop: 1.2,
   cableWidth: 0.07,
 };
 
@@ -48,6 +49,9 @@ export function bridgeLocal(spec, zoom, deckAngle = 0) {
   const towerTop = r * SHAPE.towerTop;
   const towerBelow = r * SHAPE.towerBelow;
   const deckThick = r * SHAPE.deckThick;
+  const deckCenterY = r * SHAPE.deckCenter;
+  const deckTop = deckCenterY - deckThick / 2;
+  const deckBottom = deckCenterY + deckThick / 2;
   const cableWidth = Math.max(2, r * SHAPE.cableWidth);
   const alongX = Math.cos(deckAngle);
   const alongY = Math.sin(deckAngle);
@@ -66,7 +70,7 @@ export function bridgeLocal(spec, zoom, deckAngle = 0) {
     for (const side of [-deckThick / 2, deckThick / 2]) {
       deckCorners.push({
         x: alongX * along + sideX * side,
-        y: alongY * along + sideY * side,
+        y: alongY * along + sideY * side + deckCenterY,
       });
     }
   }
@@ -79,8 +83,8 @@ export function bridgeLocal(spec, zoom, deckAngle = 0) {
     return {
       x: cable.x,
       y: cable.y,
-      deckX: left.x + (right.x - left.x) * t,
-      deckY: left.y + (right.y - left.y) * t,
+      deckX: left.x + (right.x - left.x) * t + sideX * deckTop,
+      deckY: left.y + (right.y - left.y) * t + sideY * deckTop,
     };
   });
   const towerPad = towerW * 0.3;
@@ -107,6 +111,9 @@ export function bridgeLocal(spec, zoom, deckAngle = 0) {
     towerTop,
     towerBelow,
     deckThick,
+    deckCenterY,
+    deckTop,
+    deckBottom,
     cableWidth,
     deckAngle,
     left,
@@ -134,7 +141,9 @@ export function paintBridge(ctx, layout, spec) {
   ctx.save();
   ctx.rotate(layout.deckAngle);
   ctx.fillStyle = spec.color;
-  ctx.fillRect(-layout.halfSpan, -layout.deckThick / 2, layout.halfSpan * 2, layout.deckThick);
+  ctx.fillRect(-layout.halfSpan, layout.deckTop, layout.halfSpan * 2, layout.deckThick);
+  ctx.fillStyle = "#8a7b68";
+  ctx.fillRect(-layout.halfSpan, layout.deckTop + layout.deckThick * 0.58, layout.halfSpan * 2, layout.deckThick * 0.42);
   ctx.restore();
 
   ctx.fillStyle = spec.tower || "#8d8a84";

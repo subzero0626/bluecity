@@ -23,6 +23,7 @@ const { beginPlacement, commitPlacement, DECORATIONS } = await import("../src/de
 const { acceptOffer, offerChoices, UNLOCKABLES } = await import("../src/collect.js");
 const { bridgeFootprints, bridgeLocal } = await import("../src/bridge-visual.js");
 const { boxesOverlap, buildingBox } = await import("../src/placement.js");
+const { roadLineWidth } = await import("../src/road-drag.js");
 
 const UI_BLUES = new Set(["#2d6bff", "#0d2a66", "#1c4dc0", "#7ea9ff"]);
 
@@ -66,6 +67,12 @@ const houseWidth = 12 * 0.55 * 2 * 1.8;
 assert.ok(layout.towerTop + layout.towerBelow > houseHeight * 2, "bridge towers should stand much taller than a house");
 assert.ok(layout.towerTop > officeHeight, "bridge towers should rise above the tallest building");
 assert.ok(layout.halfSpan * 2 > houseWidth * 4, "the deck should be much wider than a house");
+const houseRoof = 10 * 0.45 * 1.8 + Math.max(12, 10) * 0.9 * 1.8;
+const officeRoof = 16 * 0.45 * 1.8 + 16 * 0.9 * 1.8;
+assert.ok(-layout.deckBottom > houseRoof, "the deck should sit above a neighboring house roof");
+assert.ok(-layout.deckBottom > officeRoof, "the deck should sit above the tallest neighboring roof");
+assert.ok(layout.deckThick > roadLineWidth(1.8) * 3, "the deck should be clearly thicker than the road");
+assert.equal(layout.towerTop, spec.radius * spec.drawScale * 1.8 * 1.9);
 for (const zoom of [1, 1.8]) {
   const feet = bridgeFootprints(placed.decoration.center, spec, state.roads, zoom);
   for (const building of state.buildings) {
