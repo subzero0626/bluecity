@@ -14,6 +14,7 @@ export const UNLOCKABLES = [
     foam: "#e7fbff",
     pool: "#2f8f9e",
   },
+  { kind: "bridge", label: "현수교", radius: 14, color: "#c4b8a5", tower: "#8d8a84", cable: "#5c6570" },
 ];
 
 export function offerChoices(roadStrokes, ownedKinds = []) {
