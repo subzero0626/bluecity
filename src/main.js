@@ -150,11 +150,26 @@ canvas.addEventListener("pointercancel", () => {
 });
 
 function seedStarterProps() {
+  // Seed road so the starter house sits beside a ribbon, not floating alone.
+  const seedStart = { x: -CELL_L, z: 0 };
+  const seedSnap = {
+    end: { x: CELL_L, z: 0 },
+    angle: 0,
+    length: CELL_L * 2,
+    cells: 2,
+    diagonal: false,
+  };
+  const seedSeg = roads.commit(seedStart, seedSnap);
+  if (seedSeg) cars.onRoadAdded(seedSeg, roads);
+
+  const side = ROAD_WIDTH * 0.5 + HOUSE_FOOTPRINT * 0.72;
   const house = makeHouse();
-  house.position.set(-CELL_L * 1.2, 0, -HOUSE_FOOTPRINT * 1.2);
+  house.position.set(0, 0, side);
+  house.rotation.y = 0;
   props.add(house);
+
   const tree = makeTree();
-  tree.position.set(CELL_L * 1.1, 0, HOUSE_FOOTPRINT * 0.8);
+  tree.position.set(CELL_L * 0.55, 0, -side);
   props.add(tree);
 }
 
