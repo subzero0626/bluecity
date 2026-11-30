@@ -15,6 +15,12 @@
   --motion-snap-attach: 200ms;
   --motion-button: 90ms;
   --motion-button-release: 120ms;
+  --motion-hud-hover: 100ms;
+  --motion-hud-select: 120ms;
+
+  --hud-hit: 44px;
+  --hud-icon: 24px;
+  --hud-gap: 12px;
 
   color-scheme: light;
   font-family: "Segoe UI", "Noto Sans KR", sans-serif;
@@ -43,18 +49,71 @@ body,
   cursor: crosshair;
 }
 
-/* Minimal HUD — brand only, no panels / pickers / chrome. */
 #hud {
   position: absolute;
-  left: 1rem;
-  top: 1rem;
+  inset: 0;
   pointer-events: none;
 }
 
 #hud h1 {
+  position: absolute;
+  left: 1rem;
+  top: 1rem;
   font-size: 1.05rem;
   font-weight: 650;
   letter-spacing: 0.04em;
   color: var(--color-accent);
   opacity: 0.9;
+}
+
+/* Design B: corner circular button — hover 100 / press 90 / select 120 */
+.hud-corner {
+  pointer-events: auto;
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  width: var(--hud-hit);
+  height: var(--hud-hit);
+  border-radius: 50%;
+  border: 1px solid var(--color-road-edge);
+  background: var(--color-bg);
+  color: var(--color-ink);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transform: scale(1);
+  transition:
+    transform var(--motion-hud-hover) var(--motion-ease),
+    background-color var(--motion-hud-hover) var(--motion-ease),
+    border-color var(--motion-hud-select) var(--motion-ease),
+    color var(--motion-hud-select) var(--motion-ease);
+}
+
+.hud-corner::before {
+  content: "";
+  width: var(--hud-icon);
+  height: var(--hud-icon);
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  opacity: 0.85;
+}
+
+.hud-corner:hover {
+  background: var(--color-road);
+  transform: scale(1.04);
+}
+
+.hud-corner:active {
+  background: var(--color-road);
+  color: var(--color-accent);
+  transform: scale(0.94);
+  transition-duration: var(--motion-button);
+}
+
+.hud-corner.is-selected {
+  background: var(--color-bg);
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+  transform: scale(1);
+  transition-duration: var(--motion-hud-select);
 }

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CarSystem } from "./cars.js";
 import { mapMat } from "./materials.js";
+import { damp } from "./motion.js";
 import { PropPlacer } from "./props.js";
 import { RoadNetwork } from "./roads.js";
 import { resolveStrokeStart, snapSegmentWithConnect } from "./snap.js";
@@ -10,6 +11,7 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
   ZOOM_WHEEL_STEP,
+  motion,
   tokens,
 } from "./tokens.js";
 
@@ -23,6 +25,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(tokens.bg);
 
 let frustum = CAMERA_FRUSTUM;
+let frustumTarget = CAMERA_FRUSTUM;
 const camera = new THREE.OrthographicCamera(
   -frustum,
   frustum,
@@ -53,6 +56,7 @@ scene.add(props);
 const placer = new PropPlacer(props, () => roads.segments);
 
 seedStarter();
+wireHud();
 
 const pointer = new THREE.Vector2();
 const raycaster = new THREE.Raycaster();
@@ -83,11 +87,10 @@ canvas.addEventListener(
   "wheel",
   (e) => {
     e.preventDefault();
-    frustum = Math.min(
+    frustumTarget = Math.min(
       ZOOM_MAX,
-      Math.max(ZOOM_MIN, frustum * (1 + e.deltaY * ZOOM_WHEEL_STEP))
+      Math.max(ZOOM_MIN, frustumTarget * (1 + e.deltaY * ZOOM_WHEEL_STEP))
     );
-    applyFrustum();
   },
   { passive: false }
 );
@@ -146,7 +149,6 @@ canvas.addEventListener("pointercancel", () => {
   roads.clearPreview();
 });
 
-/** Seed a short road only; houses fill empty pockets beside it (not fixed coords). */
 function seedStarter() {
   const seedStart = { x: -CELL_L, z: 0 };
   const seedSnap = {
@@ -163,10 +165,21 @@ function seedStarter() {
   }
 }
 
+/** Minimal HUD: corner menu only (Design B micro-motion tokens). */
+function wireHud() {
+  const btn = document.getElementById("hud-menu");
+  if (!btn) return;
+  btn.addEventListener("click", () => {
+    btn.classList.toggle("is-selected");
+  });
+}
+
 let prev = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - prev) / 1000);
   prev = now;
+  frustum = damp(frustum, frustumTarget, motion.zoomHalfLifeMs, dt);
+  applyFrustum();
   roads.update(dt);
   cars.update(dt, roads);
   renderer.render(scene, camera);

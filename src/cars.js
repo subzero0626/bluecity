@@ -1,3 +1,4 @@
+import { damp, dampAngle } from "./motion.js";
 import { makeCar } from "./shapes.js";
 import { motion, tokens } from "./tokens.js";
 
@@ -5,7 +6,6 @@ export class CarSystem {
   constructor(scene) {
     this.scene = scene;
     this.cars = [];
-    /** Solid token blues only — readable on pale road ribbon. */
     this._colors = [tokens.car, tokens.building];
     this._spawnAcc = 0;
   }
@@ -19,12 +19,18 @@ export class CarSystem {
   spawn(segment) {
     const color = this._colors[this.cars.length % this._colors.length];
     const mesh = makeCar(color);
+    mesh.scale.setScalar(0.7);
     this.scene.add(mesh);
+    const yaw = -segment.angle;
     this.cars.push({
       mesh,
       segment,
       t: Math.random() * 0.15,
       dir: 1,
+      dispX: segment.start.x,
+      dispZ: segment.start.z,
+      dispYaw: yaw,
+      spawnT: 0,
     });
   }
 
@@ -41,9 +47,9 @@ export class CarSystem {
       this.spawn(seg);
     }
 
+    const hl = motion.carFollowHalfLifeMs;
     for (const car of this.cars) {
       const seg = car.segment;
-      // Constant world-speed along segment (slow crawl).
       const speedT = motion.carSpeed / Math.max(0.01, seg.length);
       car.t += dt * speedT * car.dir;
       if (car.t > 1) {
@@ -67,11 +73,21 @@ export class CarSystem {
       }
 
       const s = car.segment;
-      const x = s.start.x + (s.end.x - s.start.x) * car.t;
-      const z = s.start.z + (s.end.z - s.start.z) * car.t;
-      car.mesh.position.x = x;
-      car.mesh.position.z = z;
-      car.mesh.rotation.y = -s.angle + (car.dir < 0 ? Math.PI : 0);
+      const tx = s.start.x + (s.end.x - s.start.x) * car.t;
+      const tz = s.start.z + (s.end.z - s.start.z) * car.t;
+      const tyaw = -s.angle + (car.dir < 0 ? Math.PI : 0);
+      car.dispX = damp(car.dispX, tx, hl, dt);
+      car.dispZ = damp(car.dispZ, tz, hl, dt);
+      car.dispYaw = dampAngle(car.dispYaw, tyaw, hl, dt);
+      car.mesh.position.x = car.dispX;
+      car.mesh.position.z = car.dispZ;
+      car.mesh.rotation.y = car.dispYaw;
+
+      if (car.spawnT < motion.snapAttachMs / 1000) {
+        car.spawnT += dt;
+        const u = Math.min(1, car.spawnT / (motion.snapAttachMs / 1000));
+        car.mesh.scale.setScalar(0.7 + 0.3 * motion.easeOut(u));
+      }
     }
   }
 }
