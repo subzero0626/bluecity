@@ -102,7 +102,6 @@ const BLOCK_REASON = {
 
 const BUILDING_FLASH_MS = 1200;
 const STYLE = getComputedStyle(document.documentElement);
-const COLOR_GRID = STYLE.getPropertyValue("--world-grid").trim() || "#243049";
 const COLOR_ROAD = STYLE.getPropertyValue("--road").trim() || "#9aa8bd";
 const COLOR_ROAD_PREVIEW = STYLE.getPropertyValue("--road-preview").trim() || "#2d6bff";
 const textures = {
@@ -429,9 +428,16 @@ function outsideBoard(world) {
   return !world || Math.abs(world.x) > BOARD_REACH || Math.abs(world.y) > BOARD_REACH;
 }
 
-function drawGrid() {
-  ctx.strokeStyle = COLOR_GRID;
-  ctx.lineWidth = 1;
+const GROUND = {
+  top: "#7d9a62",
+  alt: "#719158",
+  edge: "#62824c",
+  edgeDark: "#567444",
+};
+
+function drawGround() {
+  ctx.fillStyle = GROUND.top;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   const corners = [
     { x: 0, y: 0 },
     { x: canvas.width, y: 0 },
@@ -448,27 +454,55 @@ function drawGrid() {
     minY = Math.min(minY, point.y);
     maxY = Math.max(maxY, point.y);
   }
-  const step = 30;
-  const pad = step * 2;
-  const x0 = Math.floor((minX - pad) / step) * step;
-  const x1 = Math.ceil((maxX + pad) / step) * step;
-  const y0 = Math.floor((minY - pad) / step) * step;
-  const y1 = Math.ceil((maxY + pad) / step) * step;
-  for (let x = x0; x <= x1; x += step) {
-    const a = worldToScreen({ x, y: y0 }, camera);
-    const b = worldToScreen({ x, y: y1 }, camera);
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
-  }
-  for (let y = y0; y <= y1; y += step) {
-    const a = worldToScreen({ x: x0, y }, camera);
-    const b = worldToScreen({ x: x1, y }, camera);
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
+  const step = 42;
+  const x0 = Math.floor((minX - step) / step) * step;
+  const x1 = Math.ceil((maxX + step) / step) * step;
+  const y0 = Math.floor((minY - step) / step) * step;
+  const y1 = Math.ceil((maxY + step) / step) * step;
+  const drop = Math.max(3, camera.zoom * 2);
+  for (let x = x0; x < x1; x += step) {
+    for (let y = y0; y < y1; y += step) {
+      const pts = [
+        worldToScreen({ x, y }, camera),
+        worldToScreen({ x: x + step, y }, camera),
+        worldToScreen({ x: x + step, y: y + step }, camera),
+        worldToScreen({ x, y: y + step }, camera),
+      ];
+      let bottom = 0;
+      for (let i = 1; i < pts.length; i += 1) {
+        if (pts[i].y > pts[bottom].y) {
+          bottom = i;
+        }
+      }
+      const left = pts[(bottom + 3) % 4];
+      const mid = pts[bottom];
+      const right = pts[(bottom + 1) % 4];
+      ctx.fillStyle = GROUND.edge;
+      ctx.beginPath();
+      ctx.moveTo(left.x, left.y);
+      ctx.lineTo(mid.x, mid.y);
+      ctx.lineTo(mid.x, mid.y + drop);
+      ctx.lineTo(left.x, left.y + drop);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = GROUND.edgeDark;
+      ctx.beginPath();
+      ctx.moveTo(mid.x, mid.y);
+      ctx.lineTo(right.x, right.y);
+      ctx.lineTo(right.x, right.y + drop);
+      ctx.lineTo(mid.x, mid.y + drop);
+      ctx.closePath();
+      ctx.fill();
+      const alt = (Math.round(x / step) + Math.round(y / step)) % 2 === 0;
+      ctx.fillStyle = alt ? GROUND.top : GROUND.alt;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i += 1) {
+        ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
   }
 }
 
@@ -1192,7 +1226,7 @@ function draw(now = 0) {
   stepLife(life, state.roads, state.buildings, dt);
   resizeCanvasToDisplaySize();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  drawGrid();
+  drawGround();
   drawPlacedDecorations("park", "plaza", "lake");
   drawBuildings();
   drawTrees();

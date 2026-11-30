@@ -90,6 +90,42 @@ for (const pack of packs) {
   }
 }
 
+clearAll();
+addRoad({ x: 0, y: 40 }, { x: 80, y: -40 });
+addRoad({ x: 0, y: -40 }, { x: 80, y: 40 });
+const straightOnly = crosswalksFor(state.intersections, state.roads);
+assert.equal(straightOnly.length, 4);
+addRoad({ x: 0, y: 0 }, { x: 80, y: 0 });
+const withDiagonal = crosswalksFor(state.intersections, state.roads);
+assert.equal(withDiagonal.length, 4);
+const plusCenter = state.intersections.find((item) => distance(item.point, { x: 40, y: 0 }) < 1);
+assert.ok(plusCenter);
+for (const pack of withDiagonal) {
+  const arm = normalizeArm(plusCenter.point, pack.tip);
+  const screenX = arm.x - arm.y;
+  const screenY = (arm.x + arm.y) * 0.5;
+  const ang = Math.abs(Math.atan2(screenY, screenX));
+  const toStraight = Math.min(ang, Math.PI - ang, Math.abs(Math.PI / 2 - ang));
+  assert.ok(toStraight < 0.2, `diagonal arm kept a crosswalk: ${toStraight}`);
+}
+
+clearAll();
+addRoad({ x: 0, y: 80 }, { x: 160, y: -80 });
+addRoad({ x: 0, y: -80 }, { x: 160, y: 80 });
+const side = { x: 104, y: -24 };
+const step = (15 * Math.PI) / 180;
+addRoad(
+  { x: side.x - Math.cos(step) * 90, y: side.y - Math.sin(step) * 90 },
+  { x: side.x + Math.cos(step) * 90, y: side.y + Math.sin(step) * 90 }
+);
+const beside = crosswalksFor(state.intersections, state.roads);
+const hub = state.intersections.find((item) => distance(item.point, { x: 80, y: 0 }) < 1);
+assert.ok(hub);
+assert.equal(beside.length, 4);
+for (const pack of beside) {
+  assert.ok(distance(pack.point, hub.point) < 1);
+}
+
 const oneArm = crosswalkCenters(crossing.point, arms[0].tip);
 assert.equal(oneArm.length, MARKINGS.stripeCount);
 assert.equal(crosswalkCenters(crossing.point, {
