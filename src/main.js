@@ -41,6 +41,8 @@ scene.background = new THREE.Color(tokens.bg);
 
 let frustum = CAMERA_FRUSTUM;
 let frustumTarget = CAMERA_FRUSTUM;
+/** --zoom-pivot: cursor — keep this world point under the wheel NDC while frustum damps */
+let zoomPivot = null;
 const camera = new THREE.OrthographicCamera(
   -frustum,
   frustum,
@@ -136,10 +138,24 @@ canvas.addEventListener(
   "wheel",
   (e) => {
     e.preventDefault();
-    frustumTarget = Math.min(
+    const next = Math.min(
       ZOOM_MAX,
       Math.max(ZOOM_MIN, frustumTarget * (1 + e.deltaY * ZOOM_WHEEL_STEP))
     );
+    if (next === frustumTarget) return;
+    const under = worldFromEvent(e);
+    if (under) {
+      const rect = canvas.getBoundingClientRect();
+      zoomPivot = {
+        x: under.x,
+        z: under.z,
+        ndcX: ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        ndcY: -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      };
+    } else {
+      zoomPivot = null;
+    }
+    frustumTarget = next;
     dismissCameraHint("wheel");
   },
   { passive: false }
@@ -149,11 +165,36 @@ function worldFromEvent(e) {
   const rect = canvas.getBoundingClientRect();
   pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  return worldFromNdc(pointer.x, pointer.y);
+}
+
+function worldFromNdc(ndcX, ndcY) {
+  pointer.x = ndcX;
+  pointer.y = ndcY;
   raycaster.setFromCamera(pointer, camera);
   if (raycaster.ray.intersectPlane(hitPlane, hitPoint)) {
     return { x: hitPoint.x, z: hitPoint.z };
   }
   return null;
+}
+
+/** Hold --zoom-pivot world under the same NDC while ortho frustum changes. */
+function applyZoomPivot() {
+  if (!zoomPivot) return;
+  const under = worldFromNdc(zoomPivot.ndcX, zoomPivot.ndcY);
+  if (!under) return;
+  const dx = zoomPivot.x - under.x;
+  const dz = zoomPivot.z - under.z;
+  if (Math.abs(dx) < 1e-9 && Math.abs(dz) < 1e-9) return;
+  lookAt.x += dx;
+  lookAt.z += dz;
+  applyLookAt();
+  const b = panBounds();
+  if (b) {
+    lookAt.x = Math.min(b.maxX, Math.max(b.minX, lookAt.x));
+    lookAt.z = Math.min(b.maxZ, Math.max(b.minZ, lookAt.z));
+    applyLookAt();
+  }
 }
 
 function applyLookAt() {
@@ -517,8 +558,14 @@ let prev = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - prev) / 1000);
   prev = now;
+  const prevF = frustum;
   frustum = damp(frustum, frustumTarget, motion.zoomHalfLifeMs, dt);
   applyFrustum();
+  if (zoomPivot && Math.abs(frustum - prevF) > 1e-8) {
+    applyZoomPivot();
+  } else if (zoomPivot && Math.abs(frustum - frustumTarget) < 1e-4) {
+    zoomPivot = null;
+  }
   pan.update(dt);
   roads.update(dt);
   cars.update(dt, roads);
