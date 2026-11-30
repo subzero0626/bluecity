@@ -110,6 +110,9 @@
   --preview-above-select: true;
   --commit-replaces-preview: instant;
 
+  --zoom-pivot: cursor;
+  --zoom-multitouch: false;
+
   color-scheme: light;
   font-family: "Segoe UI", "Noto Sans KR", sans-serif;
 }

@@ -175,6 +175,10 @@ export const CAMERA_FRUSTUM = 11;
 export const ZOOM_MIN = 5.5;
 export const ZOOM_MAX = 22;
 export const ZOOM_WHEEL_STEP = 0.0018;
+/** --zoom-pivot: cursor — wheel zooms about world under pointer */
+export const ZOOM_PIVOT = "cursor";
+/** --zoom-multitouch: false — wheel only */
+export const ZOOM_MULTITOUCH = false;
 
 /**
  * Pan clamp (tester #35 FAIL fix): keep view overlapping content.
