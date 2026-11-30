@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { mapMat } from "./materials.js";
 import { damp, dampAngle, motionMs, prefersReducedMotion } from "./motion.js";
 import { RoadBatch } from "./road-batch.js";
+import { alignShadow, makeRoadShadow } from "./shadow.js";
 import { midpoint } from "./snap.js";
-import { budget, motion, ROAD_WIDTH, tokens } from "./tokens.js";
+import { budget, motion, ROAD_WIDTH, shadow as shadowTok, tokens } from "./tokens.js";
 
 const ROAD_Y = 0.03;
 const EDGE_PAD = 0.1;
@@ -259,7 +260,7 @@ export class RoadNetwork {
     this.batch.freeRibbon(seg.batchIds);
     seg.batchIds = null;
     clearGroup(seg.mesh);
-    rebuildRectRibbon(seg.mesh, seg.length, false, 1);
+    rebuildRectRibbon(seg.mesh, seg.length, false, 1, seg.angleY);
     seg.mesh.position.set(seg.mid.x, ROAD_Y, seg.mid.z);
     seg.mesh.rotation.y = seg.angleY;
     seg.mesh.scale.setScalar(1);
@@ -336,11 +337,22 @@ export class RoadNetwork {
   }
 }
 
-function rebuildRectRibbon(group, length, preview, opacityMul = 1) {
+function rebuildRectRibbon(group, length, preview, opacityMul = 1, angleY = 0) {
   clearGroup(group);
   const len = Math.max(0.05, length);
   const edgeOp = preview ? 0.45 * opacityMul : 1;
   const fillOp = preview ? 0.32 * opacityMul : 1;
+  // Settled ribbons: one soft shadow under edge (skip preview).
+  if (!preview && shadowTok.underEdge) {
+    const shadow = makeRoadShadow(len);
+    shadow.position.y = -0.01;
+    alignShadow(shadow, angleY);
+    if (opacityMul < 1) {
+      shadow.material = shadow.material.clone();
+      shadow.material.opacity = shadowTok.opacity * opacityMul;
+    }
+    group.add(shadow);
+  }
   const edge = new THREE.Mesh(
     new THREE.BoxGeometry(len, 0.028, ROAD_WIDTH + EDGE_PAD),
     mapMat(preview ? tokens.accent : tokens.roadEdge, {

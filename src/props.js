@@ -6,6 +6,7 @@ import {
   houseClearRadius,
 } from "./shapes.js";
 import { motionMs, placeScale } from "./motion.js";
+import { alignGroupShadow } from "./shadow.js";
 import {
   CELL_L,
   HOUSE_FOOTPRINT,
@@ -224,6 +225,7 @@ export class PropPlacer {
     obj.position.set(x, obj.position.y || 0, z);
     if (kind === "house" || kind === "tree") obj.rotation.y = yaw;
     else obj.rotation.y = yaw + (Math.random() - 0.5) * 0.35;
+    if (kind === "house" || kind === "tree") alignGroupShadow(obj, obj.rotation.y);
     this.group.add(obj);
     this.occupied.push({ x, z, r, kind });
     this._placeIn(obj, kind);

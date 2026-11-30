@@ -18,7 +18,8 @@ export const tokens = {
   carWhite: 0xffffff,
   accent: 0x1e6fff,
   ink: 0x1a2b3c,
-  shadow: 0xe3e5e8,
+  /** --color-shadow rgb (opacity in shadow.opacity) */
+  shadow: 0x1a2b3c,
   /** --color-tree: blue-gray solid (stick + crown) */
   tree: 0x6b8fb5,
   water: 0xc5d9e8,
@@ -184,6 +185,22 @@ export const budget = {
   particles: 0,
   postfx: false,
   targetFps: 60,
+};
+
+/**
+ * Soft shadows — design-tokens «그림자 · shadow vs edge».
+ * --shadow-dir 225deg · --shadow-len 0.08L · under-edge · layers 1 · locked.
+ */
+export const shadow = {
+  dirDeg: 225,
+  /** × CELL_L */
+  len: 0.08,
+  underEdge: true,
+  locked: true,
+  /** rgba(26, 43, 60, 0.12) */
+  color: 0x1a2b3c,
+  opacity: 0.12,
+  layers: 1,
 };
 
 /** Hint copy (design B) — one line at a time. */
