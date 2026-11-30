@@ -93,6 +93,22 @@ export const cursors = {
 };
 
 /**
+ * Shortcuts / pointer (design-tokens «IME · 단축 · blur»).
+ * Values mirrored in styles.css for docs parity.
+ */
+export const shortcuts = {
+  imeBlock: true,
+  when: "map-no-text-focus",
+  imeKeys: "all-game",
+  focusExempt: "none",
+  keyRepeat: "ignore",
+  ignoreCaps: true,
+  help: "off",
+  blurClearsSpace: true,
+  captureDraw: true,
+};
+
+/**
  * Road edge / cap / seam (design-tokens «edge · 캡 이음매»).
  * Read-only mirror — roads.js already fill-only joints / outer edge.
  */
