@@ -23,6 +23,7 @@ import {
   ZOOM_WHEEL_STEP,
   copy,
   motion,
+  resetBuildingMixRun,
   tokens,
 } from "./tokens.js";
 
@@ -84,6 +85,7 @@ const history = new StrokeHistory({
   placer,
   onEmptyChange: (empty) => {
     if (empty) {
+      resetBuildingMixRun();
       hideCameraHint(true);
       showEmptyHint();
     } else {
