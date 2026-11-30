@@ -7,6 +7,7 @@ import { createCursorController } from "./cursors.js";
 import { createPanController } from "./pan-camera.js";
 import { PropPlacer } from "./props.js";
 import { RoadNetwork } from "./roads.js";
+import { createEscController } from "./esc.js";
 import { createShortcutGate } from "./shortcuts.js";
 import {
   cellLengthForAngle,
@@ -24,6 +25,7 @@ import {
   ZOOM_MIN,
   ZOOM_WHEEL_STEP,
   copy,
+  esc as escTokens,
   motion,
   resetBuildingMixRun,
   tokens,
@@ -115,6 +117,12 @@ let lastSnapped = null;
 let spaceDown = false;
 let hudHover = false;
 let wasOverLimit = false;
+/** Active map tool — Esc falls back to --esc-default-tool (select). */
+let activeTool = "draw";
+/** Selected segment ids/refs (outline). Esc clears before tool step. */
+let selection = null;
+/** Fail toast / deny flash treated as toast for Esc order. */
+let toastUntil = 0;
 
 function applyFrustum() {
   const a = window.innerWidth / Math.max(1, window.innerHeight);
@@ -288,7 +296,7 @@ const cursors = createCursorController({
     pan: spaceDown && !drawing,
     panActive: pan.active,
     drawing,
-    tool: "draw",
+    tool: activeTool,
   }),
 });
 cursors.refresh();
@@ -315,6 +323,8 @@ canvas.addEventListener("pointerdown", (e) => {
     return;
   }
   if (e.button !== 0) return;
+  // --draw-input: pointer · only draw tool paints roads
+  if (activeTool !== "draw") return;
   const p = worldFromEvent(e);
   if (!p) return;
   const resolved = resolveStrokeStart(p, roads.segments);
@@ -504,7 +514,25 @@ function pulseDeny(kind = "general") {
     kind === "snap"
       ? motion.snapDenyMs || 140
       : motion.denyPulseMs || 180;
+  toastUntil = performance.now() + ms;
   cursors.pulseDeny(ms);
+}
+
+function dismissToast() {
+  toastUntil = 0;
+  if (denyFlash) {
+    denyFlash.classList.remove("is-pulse", "is-snap-deny");
+  }
+  const toastEl = document.getElementById("toast-fail");
+  if (toastEl) {
+    toastEl.hidden = true;
+    toastEl.classList.remove("is-in");
+  }
+}
+
+function setActiveTool(tool) {
+  activeTool = tool;
+  cursors.refresh();
 }
 
 /** Minimal HUD: corner menu — focus-ring tokens + --cursor-hud. */
@@ -534,7 +562,37 @@ function wireHistoryKeys() {
   });
   gate.attach();
 
+  // --focus-trap: off — never set inert / trap; Tab cycles freely.
+  // --esc-order-with-toast: toast > menu > selection > tool
+  const escCtl = createEscController({
+    allows: (e) => gate.allows(e),
+    hasToast: () => {
+      if (performance.now() < toastUntil) return true;
+      const toastEl = document.getElementById("toast-fail");
+      return !!(toastEl && !toastEl.hidden && toastEl.classList.contains("is-in"));
+    },
+    dismissToast,
+    hasMenu: () => {
+      const btn = document.getElementById("hud-menu");
+      return !!(btn && btn.classList.contains("is-selected"));
+    },
+    closeMenu: () => {
+      const btn = document.getElementById("hud-menu");
+      if (btn) btn.classList.remove("is-selected");
+    },
+    hasSelection: () => selection != null,
+    clearSelection: () => {
+      selection = null;
+    },
+    getTool: () => activeTool,
+    setTool: setActiveTool,
+    defaultTool: escTokens.defaultTool,
+  });
+  escCtl.attach();
+
   window.addEventListener("keydown", (e) => {
+    // Esc handled in capture by escCtl
+    if (e.key === "Escape" || e.code === "Escape") return;
     // --shortcut-ime-block · --shortcut-when: map-no-text-focus
     if (!gate.allows(e)) return;
     // --shortcut-key-repeat: ignore
