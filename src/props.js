@@ -16,7 +16,7 @@ import {
 /**
  * Density from design-tokens.md:
  * house-gap 0.75L · tree-gap 0.5L · per-empty rates · park/water patches.
- * No fixed seed coords; no overlap with roads or other props.
+ * Surfaces: auto only in wide lots (backlog 10 tune). No picker.
  */
 export class PropPlacer {
   constructor(group, getSegments) {
@@ -26,7 +26,7 @@ export class PropPlacer {
     this.occupied = [];
   }
 
-  /** After a stroke: densify that segment, then fill gaps in the network. */
+  /** After a stroke: densify that segment, then fill gaps + soft surfaces. */
   fillBesideSegment(seg) {
     const cells = Math.max(1, seg.cells || 1);
     const houseTarget = Math.max(1, Math.round(cells * density.housePerEmpty * 3));
@@ -48,6 +48,7 @@ export class PropPlacer {
     }
 
     placed.push(...this._fillGapsNear(seg, Math.max(2, houseTarget)));
+    placed.push(...this._fillSurfacesNear(seg, density.surfacePerStrokeMax));
     return placed;
   }
 
@@ -70,29 +71,52 @@ export class PropPlacer {
     for (let i = 0; i < budget * 6 && placed.length < budget; i++) {
       const other = segs[(Math.random() * segs.length) | 0];
       if (!other || other === seg) continue;
-      const lot = this._sampleLotBetween(seg, other);
+      const lot = this._sampleLotBetween(seg, other, "building");
       if (!lot) continue;
-      const kind = this._pickLotKind(lot.clear);
+      const kind = this._pickBuildingLotKind();
+      if (this._tryPlace(lot.x, lot.z, lot.yaw, kind, rNeed)) {
+        placed.push(kind);
+      }
+    }
+    return placed;
+  }
+
+  /**
+   * Soft park/water only in wide inter-road lots (1종 each, auto).
+   * Separate from house fill so surfaces are not starved by building rolls.
+   */
+  _fillSurfacesNear(seg, maxN) {
+    const placed = [];
+    const segs = this.getSegments() || [];
+    if (segs.length < 2) return placed;
+    const rNeed = houseClearRadius();
+    for (let i = 0; i < maxN * 10 && placed.length < maxN; i++) {
+      if (Math.random() > density.surfaceChance) continue;
+      const other = segs[(Math.random() * segs.length) | 0];
+      if (!other || other === seg) continue;
+      const lot = this._sampleLotBetween(seg, other, "surface");
+      if (!lot) continue;
+      const kind = Math.random() < density.surfaceParkShare ? "park" : "water";
+      const size = surfaceSizeForClear(lot.clear, kind);
       if (
         this._tryPlace(lot.x, lot.z, lot.yaw, kind, rNeed, {
-          nearPark: kind === "park",
+          size,
         })
       ) {
         placed.push(kind);
         if (kind === "park" && Math.random() < density.treeNearPark) {
-          const ox = lot.x + (Math.random() - 0.5) * HOUSE_FOOTPRINT;
-          const oz = lot.z + (Math.random() - 0.5) * HOUSE_FOOTPRINT;
-          this._tryPlace(ox, oz, lot.yaw, "tree", rNeed, { nearPark: true });
+          const edge = HOUSE_FOOTPRINT * (0.55 + Math.random() * 0.35);
+          const ang = Math.random() * Math.PI * 2;
+          const ox = lot.x + Math.cos(ang) * edge;
+          const oz = lot.z + Math.sin(ang) * edge;
+          this._tryPlace(ox, oz, lot.yaw, "tree", rNeed);
         }
       }
     }
     return placed;
   }
 
-  _pickLotKind(clear) {
-    if (clear > CELL_L * 1.05 && Math.random() < 0.22) {
-      return Math.random() < 0.45 ? "water" : "park";
-    }
+  _pickBuildingLotKind() {
     const h = density.housePerEmpty;
     const t = density.treePerEmpty;
     const r = Math.random() * (h + t);
@@ -118,8 +142,11 @@ export class PropPlacer {
     };
   }
 
-  _sampleLotBetween(a, b) {
-    const along = 0.2 + Math.random() * 0.6;
+  /**
+   * @param {"building" | "surface"} mode
+   */
+  _sampleLotBetween(a, b, mode = "building") {
+    const along = 0.18 + Math.random() * 0.64;
     const ax = a.start.x + (a.end.x - a.start.x) * along;
     const az = a.start.z + (a.end.z - a.start.z) * along;
     const t = closestT(ax, az, b);
@@ -127,30 +154,34 @@ export class PropPlacer {
     const bz = b.start.z + (b.end.z - b.start.z) * t;
     const gap = Math.hypot(bx - ax, bz - az);
     const clear = gap - ROAD_WIDTH;
-    const lotMin = HOUSE_FOOTPRINT * 1.2;
-    const lotMax = CELL_L * 1.45;
+    const lotMin =
+      mode === "surface" ? density.surfaceClearMin : HOUSE_FOOTPRINT * 1.2;
+    const lotMax =
+      mode === "surface" ? density.surfaceClearMax : CELL_L * 1.45;
     if (clear < lotMin || clear > lotMax) return null;
     const mx = (ax + bx) * 0.5;
     const mz = (az + bz) * 0.5;
-    const jx = (Math.random() - 0.5) * HOUSE_FOOTPRINT * 0.3;
-    const jz = (Math.random() - 0.5) * HOUSE_FOOTPRINT * 0.3;
+    const jitter =
+      mode === "surface" ? HOUSE_FOOTPRINT * 0.18 : HOUSE_FOOTPRINT * 0.3;
+    const jx = (Math.random() - 0.5) * jitter;
+    const jz = (Math.random() - 0.5) * jitter;
     return { x: mx + jx, z: mz + jz, yaw: -a.angle, clear };
   }
 
-  _tryPlace(x, z, yaw, kind, rNeed) {
+  _tryPlace(x, z, yaw, kind, rNeed, opts = {}) {
     const factory =
       kind === "tree"
         ? makeTree
         : kind === "park"
-          ? makePark
+          ? () => makePark(opts.size)
           : kind === "water"
-            ? makeWater
+            ? () => makeWater(opts.size)
             : makeHouse;
     const probeR =
       kind === "tree"
         ? rNeed * 0.65
         : kind === "park" || kind === "water"
-          ? HOUSE_FOOTPRINT * 0.7
+          ? (opts.size || HOUSE_FOOTPRINT * 1.4) * 0.55
           : rNeed;
     if (!this._isClear(x, z, probeR, kind)) return false;
     const obj = factory();
@@ -158,7 +189,7 @@ export class PropPlacer {
     if (!this._isClear(x, z, r, kind)) return false;
     obj.position.set(x, obj.position.y || 0, z);
     if (kind === "house" || kind === "tree") obj.rotation.y = yaw;
-    else obj.rotation.y = yaw + (Math.random() - 0.5) * 0.4;
+    else obj.rotation.y = yaw + (Math.random() - 0.5) * 0.35;
     if (kind === "house" || kind === "tree") obj.scale.setScalar(0.9);
     this.group.add(obj);
     this.occupied.push({ x, z, r, kind });
@@ -170,26 +201,40 @@ export class PropPlacer {
     const gapMin =
       kind === "tree"
         ? density.treeGapMin
-        : kind === "park" || kind === "water"
-          ? density.houseGapMin * 0.85
+        : isSurface(kind)
+          ? density.surfaceGapMin
           : density.houseGapMin;
     for (const o of this.occupied) {
+      const dist = Math.hypot(o.x - x, o.z - z);
+      // No house on surfaces; no tree on water; park rim trees OK.
+      if (kind === "house" && isSurface(o.kind) && dist < o.r + radius + 0.15)
+        return false;
+      if (kind === "tree" && o.kind === "water" && dist < o.r + radius)
+        return false;
+      if (kind === "tree" && o.kind === "park" && dist < o.r * 0.45) return false;
+      if (isSurface(kind) && o.kind === "house" && dist < o.r + radius + 0.15)
+        return false;
+      if (isSurface(kind) && o.kind === "water" && kind === "park" && dist < gapMin)
+        return false;
+      if (isSurface(kind) && o.kind === "park" && kind === "water" && dist < gapMin)
+        return false;
+      if (isSurface(kind) && o.kind === kind && dist < gapMin) return false;
+
+      if (isSurface(kind) || isSurface(o.kind)) continue;
+
       const minDist = Math.max(o.r + radius + 0.12, gapMin * 0.55);
-      // Same-kind packing uses the token gap more strictly.
       const need =
         o.kind === kind || (isBuilding(o.kind) && isBuilding(kind))
           ? Math.max(minDist, gapMin * 0.65)
           : minDist;
-      if (Math.hypot(o.x - x, o.z - z) < need) return false;
+      if (dist < need) return false;
     }
     const segs = this.getSegments() || [];
     const minRoad =
       ROAD_WIDTH * 0.5 +
-      (kind === "park" || kind === "water"
-        ? density.houseRoadClear * 0.6
-        : density.houseRoadClear * 0.85);
+      (isSurface(kind) ? density.houseRoadClear : density.houseRoadClear * 0.85);
     for (const seg of segs) {
-      if (distToSegment(x, z, seg) < minRoad + radius * 0.35) return false;
+      if (distToSegment(x, z, seg) < minRoad + radius * 0.4) return false;
     }
     return true;
   }
@@ -207,6 +252,16 @@ export class PropPlacer {
 
 function isBuilding(kind) {
   return kind === "house" || kind === "tree";
+}
+
+function isSurface(kind) {
+  return kind === "park" || kind === "water";
+}
+
+function surfaceSizeForClear(clear, kind) {
+  const base = HOUSE_FOOTPRINT * (kind === "water" ? 1.55 : 1.35);
+  const grow = Math.min(clear * 0.55, CELL_L * 1.15);
+  return Math.max(base, grow * (0.85 + Math.random() * 0.2));
 }
 
 function countKind(list, kind) {

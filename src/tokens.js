@@ -76,7 +76,7 @@ export const roadEdge = {
   join: "round",
 };
 
-/** Density (× L or rates) from design A. */
+/** Density (× L or rates) from design A + backlog 10 surface tune. */
 export const density = {
   houseGapMin: 0.75 * CELL_L,
   houseRoadClear: 0.25 * CELL_L,
@@ -84,6 +84,14 @@ export const density = {
   treeGapMin: 0.5 * CELL_L,
   treePerEmpty: 0.2,
   treeNearPark: 0.45,
+  /** Soft auto park/water (1종 each) — only in wide lots, never picker. */
+  surfaceClearMin: 1.05 * CELL_L,
+  surfaceClearMax: 2.4 * CELL_L,
+  surfaceChance: 0.34,
+  surfaceParkShare: 0.58,
+  surfaceGapMin: 1.05 * CELL_L,
+  /** Cap surfaces per stroke fill so white map stays dominant. */
+  surfacePerStrokeMax: 1,
 };
 
 export const CAMERA_FRUSTUM = 11;
