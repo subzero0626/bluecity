@@ -13,6 +13,7 @@ import {
 } from "./decorations.js";
 import { screenToWorld, worldToScreen } from "./geometry.js";
 import { carPoint, createLife, personPoint, stepLife } from "./life.js";
+import { centerDashes, crosswalksFor, insetFor, MARKINGS } from "./markings.js";
 import { layoutTrees } from "./placement.js";
 import {
   createRoadDrag,
@@ -466,6 +467,62 @@ function drawRoad(start, end, color = COLOR_ROAD) {
   drawRoadPath([start, end], color, color === COLOR_ROAD_PREVIEW);
 }
 
+function drawMarkingSegment(start, end) {
+  const a = worldToScreen(start, camera);
+  const b = worldToScreen(end, camera);
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
+  ctx.stroke();
+}
+
+function drawCenterLine(start, end, intersections) {
+  const dashes = centerDashes(start, end, {
+    startInset: insetFor(start, intersections),
+    endInset: insetFor(end, intersections),
+  });
+  ctx.save();
+  ctx.strokeStyle = MARKINGS.lane;
+  ctx.lineWidth = Math.max(2, roadLineWidth(camera.zoom) * 0.22);
+  ctx.lineCap = "butt";
+  for (const dash of dashes) {
+    drawMarkingSegment(dash.start, dash.end);
+  }
+  ctx.restore();
+}
+
+function drawCrosswalkStripe(center, origin, tip) {
+  const a = worldToScreen(origin, camera);
+  const b = worldToScreen(tip, camera);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const across = roadLineWidth(camera.zoom) * 0.42;
+  const screen = worldToScreen(center, camera);
+  const px = -dy / len;
+  const py = dx / len;
+  ctx.beginPath();
+  ctx.moveTo(screen.x - px * across, screen.y - py * across);
+  ctx.lineTo(screen.x + px * across, screen.y + py * across);
+  ctx.stroke();
+}
+
+function drawRoadMarkings() {
+  for (const road of state.roads) {
+    drawCenterLine(road.start, road.end, state.intersections);
+  }
+  ctx.save();
+  ctx.strokeStyle = MARKINGS.zebra;
+  ctx.lineWidth = Math.max(2.2, roadLineWidth(camera.zoom) * 0.2);
+  ctx.lineCap = "butt";
+  for (const pack of crosswalksFor(state.intersections, state.roads)) {
+    for (const center of pack.centers) {
+      drawCrosswalkStripe(center, pack.point, pack.tip);
+    }
+  }
+  ctx.restore();
+}
+
 function drawIsoBuilding(b, pulse) {
   const scale = camera.zoom * pulse;
   const halfW = b.w * 0.55 * scale;
@@ -721,10 +778,14 @@ function draw(now = 0) {
   for (const road of state.roads) {
     drawRoad(road.start, road.end);
   }
+  drawRoadMarkings();
 
   if (input.drawingRoad && input.drag) {
     const previewPoints = finalizeDragPoints(input.drag);
     drawRoadPath(previewPoints, COLOR_ROAD_PREVIEW, true);
+    for (let i = 0; i < previewPoints.length - 1; i += 1) {
+      drawCenterLine(previewPoints[i], previewPoints[i + 1], state.intersections);
+    }
     const joints = previewJunctions(input.drag, state.roads);
     for (const joint of joints) {
       const point = worldToScreen(joint, camera);
