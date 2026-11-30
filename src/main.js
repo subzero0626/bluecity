@@ -1,14 +1,20 @@
 import * as THREE from "three";
 import { CarSystem } from "./cars.js";
+import { StrokeHistory } from "./history.js";
 import { mapMat } from "./materials.js";
-import { damp } from "./motion.js";
+import { damp, motionMs } from "./motion.js";
 import { createPanController } from "./pan-camera.js";
 import { PropPlacer } from "./props.js";
 import { RoadNetwork } from "./roads.js";
-import { resolveStrokeStart, snapSegmentWithConnect } from "./snap.js";
+import {
+  cellLengthForAngle,
+  resolveStrokeStart,
+  snapAngleRad,
+  snapSegmentWithConnect,
+} from "./snap.js";
 import {
   CAMERA_FRUSTUM,
-  CELL_L,
+  MAX_CELLS,
   PAN_CLAMP_MIN_HALF,
   PAN_CLAMP_PAD,
   ZOOM_MAX,
@@ -60,8 +66,25 @@ const props = new THREE.Group();
 scene.add(props);
 const placer = new PropPlacer(props, () => roads.segments);
 
-seedStarter();
+const emptyHint = document.getElementById("empty-hint");
+const denyFlash = document.getElementById("deny-flash");
+wireEmptyHint();
 wireHud();
+wireHistoryKeys();
+
+const history = new StrokeHistory({
+  roads,
+  cars,
+  propsGroup: props,
+  placer,
+  onEmptyChange: (empty) => {
+    if (empty) showEmptyHint();
+    else hideEmptyHint();
+  },
+});
+
+// Backlog 12: start empty — no seed road so hint can show.
+showEmptyHint();
 
 const pointer = new THREE.Vector2();
 const raycaster = new THREE.Raycaster();
@@ -79,6 +102,8 @@ function applyFrustum() {
   camera.top = frustum;
   camera.bottom = -frustum;
   camera.updateProjectionMatrix();
+  // 2px nudge → world (ortho: worldPerPx = 2*frustum / height)
+  roads.setPixelScale((2 * frustum) / Math.max(1, window.innerHeight));
 }
 
 function resize() {
@@ -198,7 +223,11 @@ canvas.addEventListener("pointerdown", (e) => {
   const p = worldFromEvent(e);
   if (!p) return;
   const resolved = resolveStrokeStart(p, roads.segments);
-  if (!resolved) return;
+  if (!resolved) {
+    pulseDeny("attach");
+    return;
+  }
+  hideEmptyHint();
   canvas.setPointerCapture(e.pointerId);
   drawing = true;
   start = resolved.start;
@@ -211,7 +240,8 @@ canvas.addEventListener("pointermove", (e) => {
   const p = worldFromEvent(e);
   if (!p) return;
   lastSnapped = snapSegmentWithConnect(start, p, roads.segments);
-  roads.setPreview(start, lastSnapped);
+  const overLimit = isStrokeOverLimit(start, p);
+  roads.setPreview(start, lastSnapped, { overLimit });
 });
 
 canvas.addEventListener("pointerup", (e) => {
@@ -224,12 +254,18 @@ canvas.addEventListener("pointerup", (e) => {
   const p = worldFromEvent(e) || (lastSnapped && lastSnapped.end);
   if (start && p) {
     const snapped = snapSegmentWithConnect(start, p, roads.segments);
-    const seg = roads.commit(start, snapped);
-    if (seg) {
-      cars.onRoadAdded(seg, roads);
-      placer.fillBesideSegment(seg);
-      // Backlog 4: also top up underfilled lots between ribbons.
-      placer.densifyNetwork(4);
+    if (!snapped || snapped.cells < 1) {
+      pulseDeny("snap");
+    } else {
+      const seg = roads.commit(start, snapped);
+      if (seg) {
+        const carsBefore = cars.cars.length;
+        cars.onRoadAdded(seg, roads);
+        const newCars = cars.cars.slice(carsBefore);
+        // fillBesideSegment already gap-fills near this stroke.
+        const placed = placer.fillBesideSegment(seg);
+        history.pushStroke(seg, placed, newCars);
+      }
     }
   }
   start = null;
@@ -245,29 +281,82 @@ canvas.addEventListener("pointercancel", () => {
   roads.clearPreview();
 });
 
-function seedStarter() {
-  const seedStart = { x: -CELL_L, z: 0 };
-  const seedSnap = {
-    end: { x: CELL_L, z: 0 },
-    angle: 0,
-    length: CELL_L * 2,
-    cells: 2,
-    diagonal: false,
-  };
-  const seedSeg = roads.commit(seedStart, seedSnap);
-  if (seedSeg) {
-    cars.onRoadAdded(seedSeg, roads);
-    placer.fillBesideSegment(seedSeg);
-    placer.densifyNetwork(6);
-  }
+/** Design B: empty-map one-line hint (in/out/pulse tokens). */
+function wireEmptyHint() {
+  if (!emptyHint) return;
+  emptyHint.hidden = true;
+  emptyHint.classList.remove("is-in", "is-out");
 }
 
-/** Minimal HUD: corner menu only (Design B micro-motion tokens). */
+function showEmptyHint() {
+  if (!emptyHint) return;
+  emptyHint.hidden = false;
+  emptyHint.classList.remove("is-out");
+  // restart in animation
+  void emptyHint.offsetWidth;
+  emptyHint.classList.add("is-in");
+}
+
+function hideEmptyHint() {
+  if (!emptyHint || emptyHint.hidden) return;
+  if (emptyHint.classList.contains("is-out")) return;
+  emptyHint.classList.remove("is-in");
+  emptyHint.classList.add("is-out");
+  const done = () => {
+    emptyHint.hidden = true;
+    emptyHint.classList.remove("is-out");
+    emptyHint.removeEventListener("transitionend", done);
+  };
+  emptyHint.addEventListener("transitionend", done);
+  // Fallback if no transition fires
+  setTimeout(done, motion.emptyHintOutMs + 40);
+}
+
+/** Over MAX_CELLS drag along snapped ray → snap-deny feedback. */
+function isStrokeOverLimit(from, pointer) {
+  const dx = pointer.x - from.x;
+  const dz = pointer.z - from.z;
+  const angle = snapAngleRad(Math.atan2(dz, dx));
+  const cell = cellLengthForAngle(angle);
+  const projected = Math.max(0, dx * Math.cos(angle) + dz * Math.sin(angle));
+  return projected > MAX_CELLS * cell * 1.02;
+}
+
+/**
+ * Accent-only deny — no red.
+ * kind "snap" → 140ms snap-deny; otherwise general deny-pulse 180ms.
+ */
+function pulseDeny(kind = "general") {
+  if (denyFlash) {
+    denyFlash.classList.remove("is-pulse", "is-snap-deny");
+    void denyFlash.offsetWidth;
+    denyFlash.classList.add(kind === "snap" ? "is-snap-deny" : "is-pulse");
+  }
+  if (kind === "snap" || kind === "attach") roads.triggerSnapDeny();
+}
+
+/** Minimal HUD: corner menu — focus-ring tokens. */
 function wireHud() {
   const btn = document.getElementById("hud-menu");
   if (!btn) return;
   btn.addEventListener("click", () => {
     btn.classList.toggle("is-selected");
+  });
+}
+
+function wireHistoryKeys() {
+  window.addEventListener("keydown", (e) => {
+    const key = e.key.toLowerCase();
+    const mod = e.metaKey || e.ctrlKey;
+    // Design tokens: Z / Shift+Z (also Ctrl/Cmd+Z)
+    if (key === "z" && !e.shiftKey && (mod || !e.altKey)) {
+      if (!mod && e.target && /input|textarea/i.test(e.target.tagName)) return;
+      e.preventDefault();
+      history.undo();
+    } else if ((key === "z" && e.shiftKey) || (mod && key === "y")) {
+      e.preventDefault();
+      history.redo();
+    }
   });
 }
 

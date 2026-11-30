@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mapMat } from "./materials.js";
-import { damp, dampAngle } from "./motion.js";
+import { damp, dampAngle, motionMs, prefersReducedMotion } from "./motion.js";
 import { midpoint } from "./snap.js";
 import { motion, ROAD_WIDTH, tokens } from "./tokens.js";
 
@@ -47,9 +47,22 @@ export class RoadNetwork {
       bx: 0,
       bz: 0,
     };
+    /** Snap-deny: accent opacity mul + optional 2px nudge (no chewy). */
+    this._denyMul = 1;
+    this._denyNudge = 0;
+    this._denyNudgeDir = 1;
+    this._snapDenyT = -1;
+    this._lastSnapDenyAt = 0;
+    this._overLimit = false;
+    this._pxToWorld = 0.04;
   }
 
-  setPreview(start, snapped) {
+  /** Call when canvas size / frustum changes — maps 2px nudge to world. */
+  setPixelScale(pxToWorld) {
+    this._pxToWorld = Math.max(0.01, pxToWorld);
+  }
+
+  setPreview(start, snapped, { overLimit = false } = {}) {
     if (!snapped || snapped.cells < 1) {
       this._previewTarget = null;
       this.preview.visible = false;
@@ -71,11 +84,20 @@ export class RoadNetwork {
       this._applyPreviewState();
     }
     this.preview.visible = true;
+    if (overLimit && !this._overLimit) this.triggerSnapDeny();
+    this._overLimit = overLimit;
+    if (!overLimit && this._denyMul < 0.99 && this._snapDenyT < 0) {
+      this._denyMul = 1;
+    }
   }
 
   clearPreview() {
     this._previewTarget = null;
     this.preview.visible = false;
+    this._overLimit = false;
+    this._denyMul = 1;
+    this._denyNudge = 0;
+    this._snapDenyT = -1;
   }
 
   commit(start, snapped) {
@@ -107,10 +129,37 @@ export class RoadNetwork {
   }
 
   update(dt) {
+    if (this._snapDenyT >= 0) {
+      const dur = motionMs(motion.snapDenyMs, { off: true }) / 1000;
+      if (dur <= 0) {
+        this._denyMul = this._overLimit ? 0.5 : 1;
+        this._denyNudge = 0;
+        this._snapDenyT = -1;
+      } else {
+        this._snapDenyT += dt;
+        const u = Math.min(1, this._snapDenyT / dur);
+        // accent opacity 1 → 0.35 → 0.85 (no chewy)
+        this._denyMul =
+          u < 0.5 ? 1 - 0.65 * (u * 2) : 0.35 + 0.5 * ((u - 0.5) * 2);
+        const nudgePx = motion.snapDenyNudgePx * this._pxToWorld;
+        this._denyNudge =
+          Math.sin(u * Math.PI) * nudgePx * this._denyNudgeDir;
+        if (u >= 1) {
+          this._snapDenyT = -1;
+          this._denyNudge = 0;
+          this._denyMul = this._overLimit ? 0.5 : 0.85;
+        }
+      }
+    }
+
     if (this._previewTarget && this.preview.visible) {
       const t = this._previewTarget;
       const s = this._previewState;
-      const hl = motion.previewHalfLifeMs;
+      const settle =
+        this._overLimit || this._snapDenyT >= 0
+          ? motionMs(motion.snapDenySettleMs, { off: true })
+          : motion.previewHalfLifeMs;
+      const hl = settle > 0 ? settle : 1;
       s.x = damp(s.x, t.x, hl, dt);
       s.z = damp(s.z, t.z, hl, dt);
       s.length = damp(s.length, t.length, hl, dt);
@@ -142,11 +191,34 @@ export class RoadNetwork {
 
   _applyPreviewState() {
     const s = this._previewState;
-    rebuildRectRibbon(this._previewRibbon, s.length, true);
-    this._previewRibbon.position.set(s.x, ROAD_Y, s.z);
+    const mul = this._denyMul;
+    rebuildRectRibbon(this._previewRibbon, s.length, true, mul);
+    const nx = -Math.sin(-s.angle) * this._denyNudge;
+    const nz = Math.cos(-s.angle) * this._denyNudge;
+    this._previewRibbon.position.set(s.x + nx, ROAD_Y, s.z + nz);
     this._previewRibbon.rotation.y = s.angle;
-    placeJointDisk(this._previewJointA, s.ax, s.az);
-    placeJointDisk(this._previewJointB, s.bx, s.bz);
+    placeJointDisk(this._previewJointA, s.ax + nx, s.az + nz);
+    placeJointDisk(this._previewJointB, s.bx + nx, s.bz + nz);
+    applyPreviewOpacity(this._previewJointA, 0.32 * mul);
+    applyPreviewOpacity(this._previewJointB, 0.32 * mul);
+  }
+
+  /**
+   * Illegal angle/length snap — accent pulse 140ms + optional 2px nudge.
+   * Debounced. Reduced-motion: static 0.5 opacity, no pulse/nudge.
+   */
+  triggerSnapDeny() {
+    const now = performance.now();
+    if (now - this._lastSnapDenyAt < motion.snapDenyMs) return;
+    this._lastSnapDenyAt = now;
+    if (prefersReducedMotion()) {
+      this._denyMul = 0.5;
+      this._denyNudge = 0;
+      this._snapDenyT = -1;
+      return;
+    }
+    this._snapDenyT = 0;
+    this._denyNudgeDir = Math.random() < 0.5 ? 1 : -1;
   }
 
   _ensureJoint(point) {
@@ -158,28 +230,67 @@ export class RoadNetwork {
     this._jointByKey.set(key, joint);
     this._jointPops.push({ mesh: joint, t: 0 });
   }
+
+  /** Undo: hide segment mesh, drop from network (joints kept for neighbors). */
+  detachSegment(seg) {
+    const i = this.segments.indexOf(seg);
+    if (i < 0) return;
+    this.segments.splice(i, 1);
+    this.group.remove(seg.mesh);
+    if (this.segments.length === 0) this._clearJoints();
+  }
+
+  /** Redo: put segment back. */
+  attachSegment(seg) {
+    if (this.segments.includes(seg)) return;
+    this.group.add(seg.mesh);
+    this.segments.push(seg);
+    this._ensureJoint(seg.start);
+    this._ensureJoint(seg.end);
+  }
+
+  _clearJoints() {
+    clearGroup(this.joints);
+    this._jointByKey.clear();
+    this._jointPops.length = 0;
+  }
+
+  /** General deny (attach miss) — uses deny-pulse 180ms; snap path uses triggerSnapDeny. */
+  pulseDenyPreview() {
+    this.triggerSnapDeny();
+  }
 }
 
-function rebuildRectRibbon(group, length, preview) {
+function rebuildRectRibbon(group, length, preview, opacityMul = 1) {
   clearGroup(group);
   const len = Math.max(0.05, length);
+  const edgeOp = preview ? 0.45 * opacityMul : 1;
+  const fillOp = preview ? 0.32 * opacityMul : 1;
   const edge = new THREE.Mesh(
     new THREE.BoxGeometry(len, 0.028, ROAD_WIDTH + EDGE_PAD),
     mapMat(preview ? tokens.accent : tokens.roadEdge, {
       transparent: preview,
-      opacity: preview ? 0.45 : 1,
+      opacity: edgeOp,
     })
   );
   const fill = new THREE.Mesh(
     new THREE.BoxGeometry(len, 0.034, ROAD_WIDTH),
     mapMat(preview ? tokens.accent : tokens.road, {
       transparent: preview,
-      opacity: preview ? 0.32 : 1,
+      opacity: fillOp,
     })
   );
   fill.position.y = 0.004;
   group.add(edge);
   group.add(fill);
+}
+
+function applyPreviewOpacity(group, opacity) {
+  group.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    o.material.transparent = true;
+    o.material.opacity = opacity;
+  });
 }
 
 /**
