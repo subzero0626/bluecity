@@ -294,6 +294,18 @@ const cursors = createCursorController({
 cursors.refresh();
 
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+// --zoom-double-click: off · --select-double-click: off — no zoom/reset/select special
+canvas.addEventListener("dblclick", (e) => {
+  e.preventDefault();
+});
+// --pointer-middle-autoscroll: prevent (middle = pan)
+canvas.addEventListener(
+  "mousedown",
+  (e) => {
+    if (e.button === 1) e.preventDefault();
+  },
+  { capture: true }
+);
 
 canvas.addEventListener("pointerdown", (e) => {
   if (pan.onPointerDown(e)) {

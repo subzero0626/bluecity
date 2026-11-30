@@ -112,6 +112,11 @@
 
   --zoom-pivot: cursor;
   --zoom-multitouch: false;
+  --zoom-double-click: off;
+  --zoom-click: off;
+  --draw-input: pointer;
+  --draw-keyboard-assist: none;
+  --select-double-click: off;
 
   color-scheme: light;
   font-family: "Segoe UI", "Noto Sans KR", sans-serif;

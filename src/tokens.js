@@ -179,6 +179,14 @@ export const ZOOM_WHEEL_STEP = 0.0018;
 export const ZOOM_PIVOT = "cursor";
 /** --zoom-multitouch: false — wheel only */
 export const ZOOM_MULTITOUCH = false;
+/** --zoom-double-click: off — no dblclick/dbltap zoom or reset */
+export const ZOOM_DOUBLE_CLICK = "off";
+/** --zoom-click: off */
+export const ZOOM_CLICK = "off";
+/** --draw-input: pointer — roads only via pointer stroke */
+export const DRAW_INPUT = "pointer";
+/** --draw-keyboard-assist: none */
+export const DRAW_KEYBOARD_ASSIST = "none";
 
 /**
  * Pan clamp (tester #35 FAIL fix): keep view overlapping content.
