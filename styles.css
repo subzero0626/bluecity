@@ -63,6 +63,22 @@
   --hud-hit: 44px;
   --hud-icon: 24px;
   --hud-gap: 12px;
+  --hud-hit-padding: 10px;
+  --hit-gap-min: 8px;
+  /* World pads are × L in JS (tokens.hit / ATTACH_HIT_PAD) */
+  --hit-road-pad: 0.15;
+  --hit-building-pad: 0.08;
+  --attach-hit-pad: 0.2;
+
+  /* Cursor kinds — design-tokens «커서» (hud > deny > pan > tool) */
+  --cursor-draw: crosshair;
+  --cursor-draw-active: crosshair;
+  --cursor-pan: grab;
+  --cursor-pan-active: grabbing;
+  --cursor-deny: not-allowed;
+  --cursor-erase: not-allowed;
+  --cursor-select: default;
+  --cursor-hud: pointer;
 
   color-scheme: light;
   font-family: "Segoe UI", "Noto Sans KR", sans-serif;
@@ -88,7 +104,7 @@ body,
   width: 100%;
   height: 100%;
   touch-action: none;
-  cursor: crosshair;
+  cursor: var(--cursor-draw);
 }
 
 #hud {
@@ -120,7 +136,7 @@ body,
   border: 1px solid var(--color-road-edge);
   background: var(--color-bg);
   color: var(--color-ink);
-  cursor: pointer;
+  cursor: var(--cursor-hud);
   display: grid;
   place-items: center;
   transform: scale(1);
@@ -138,6 +154,14 @@ body,
   border-radius: 50%;
   border: 2px solid currentColor;
   opacity: 0.85;
+}
+
+/* Invisible pad — --hud-hit-padding 10px beyond face */
+.hud-corner::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--hud-hit-padding));
+  border-radius: 50%;
 }
 
 .hud-corner:hover {

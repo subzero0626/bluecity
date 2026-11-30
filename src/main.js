@@ -3,6 +3,7 @@ import { CarSystem } from "./cars.js";
 import { StrokeHistory } from "./history.js";
 import { mapMat } from "./materials.js";
 import { damp, motionMs } from "./motion.js";
+import { createCursorController } from "./cursors.js";
 import { createPanController } from "./pan-camera.js";
 import { PropPlacer } from "./props.js";
 import { RoadNetwork } from "./roads.js";
@@ -105,6 +106,10 @@ const hitPoint = new THREE.Vector3();
 let drawing = false;
 let start = null;
 let lastSnapped = null;
+/** Space+drag pan — cursor-space-hides-draw; pan-while-drawing false. */
+let spaceDown = false;
+let hudHover = false;
+let wasOverLimit = false;
 
 function applyFrustum() {
   const a = window.innerWidth / Math.max(1, window.innerHeight);
@@ -228,7 +233,21 @@ const pan = createPanController({
     lookAt.z = z;
     applyLookAt();
   },
+  spaceHeld: () => spaceDown && !drawing,
 });
+
+const cursors = createCursorController({
+  target: canvas,
+  getState: () => ({
+    hud: hudHover,
+    deny: false,
+    pan: spaceDown && !drawing,
+    panActive: pan.active,
+    drawing,
+    tool: "draw",
+  }),
+});
+cursors.refresh();
 
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
@@ -236,6 +255,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (pan.onPointerDown(e)) {
     canvas.setPointerCapture(e.pointerId);
     if (e.button === 2) dismissCameraHint("pan-right");
+    cursors.refresh();
     return;
   }
   if (e.button !== 0) return;
@@ -251,21 +271,33 @@ canvas.addEventListener("pointerdown", (e) => {
   drawing = true;
   start = resolved.start;
   lastSnapped = null;
+  wasOverLimit = false;
+  cursors.refresh();
 });
 
 canvas.addEventListener("pointermove", (e) => {
-  if (pan.onPointerMove(e)) return;
-  if (!drawing || !start) return;
+  if (pan.onPointerMove(e)) {
+    cursors.refresh();
+    return;
+  }
+  if (!drawing || !start) {
+    cursors.refresh();
+    return;
+  }
   const p = worldFromEvent(e);
   if (!p) return;
   lastSnapped = snapSegmentWithConnect(start, p, roads.segments);
   const overLimit = isStrokeOverLimit(start, p);
+  if (overLimit && !wasOverLimit) cursors.pulseDeny(motion.denyPulseMs);
+  wasOverLimit = overLimit;
   roads.setPreview(start, lastSnapped, { overLimit });
+  cursors.refresh();
 });
 
 canvas.addEventListener("pointerup", (e) => {
   if (pan.active) {
     pan.onPointerUp(e);
+    cursors.refresh();
     return;
   }
   if (!drawing) return;
@@ -290,7 +322,9 @@ canvas.addEventListener("pointerup", (e) => {
   }
   start = null;
   lastSnapped = null;
+  wasOverLimit = false;
   roads.clearPreview();
+  cursors.refresh();
 });
 
 canvas.addEventListener("pointercancel", () => {
@@ -298,7 +332,9 @@ canvas.addEventListener("pointercancel", () => {
   drawing = false;
   start = null;
   lastSnapped = null;
+  wasOverLimit = false;
   roads.clearPreview();
+  cursors.refresh();
 });
 
 /** Design B: empty-map + first-run camera hints (queue max 1). */
@@ -408,19 +444,39 @@ function pulseDeny(kind = "general") {
     denyFlash.classList.add(kind === "snap" ? "is-snap-deny" : "is-pulse");
   }
   if (kind === "snap" || kind === "attach") roads.triggerSnapDeny();
+  const ms =
+    kind === "snap"
+      ? motion.snapDenyMs || 140
+      : motion.denyPulseMs || 180;
+  cursors.pulseDeny(ms);
 }
 
-/** Minimal HUD: corner menu — focus-ring tokens. */
+/** Minimal HUD: corner menu — focus-ring tokens + --cursor-hud. */
 function wireHud() {
   const btn = document.getElementById("hud-menu");
   if (!btn) return;
   btn.addEventListener("click", () => {
     btn.classList.toggle("is-selected");
   });
+  btn.addEventListener("pointerenter", () => {
+    hudHover = true;
+    cursors.refresh();
+  });
+  btn.addEventListener("pointerleave", () => {
+    hudHover = false;
+    cursors.refresh();
+  });
 }
 
 function wireHistoryKeys() {
   window.addEventListener("keydown", (e) => {
+    if (e.code === "Space" && !e.repeat) {
+      if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+      e.preventDefault();
+      spaceDown = true;
+      cursors.refresh();
+      return;
+    }
     const key = e.key.toLowerCase();
     const mod = e.metaKey || e.ctrlKey;
     // Design tokens: Z / Shift+Z (also Ctrl/Cmd+Z)
@@ -432,6 +488,16 @@ function wireHistoryKeys() {
       e.preventDefault();
       history.redo();
     }
+  });
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "Space") {
+      spaceDown = false;
+      cursors.refresh();
+    }
+  });
+  window.addEventListener("blur", () => {
+    spaceDown = false;
+    cursors.refresh();
   });
 }
 

@@ -23,6 +23,8 @@ export function createPanController({
   getBounds,
   getLookAt,
   setLookAt,
+  /** Space held + LMB → pan (cursor-space-hides-draw). */
+  spaceHeld,
 }) {
   let panning = false;
   let last = null;
@@ -32,6 +34,10 @@ export function createPanController({
 
   function isPanButton(button) {
     return button === 1 || button === 2;
+  }
+
+  function isSpacePan(e) {
+    return e.button === 0 && typeof spaceHeld === "function" && spaceHeld();
   }
 
   function clampLookAt() {
@@ -49,7 +55,7 @@ export function createPanController({
   }
 
   function onPointerDown(e) {
-    if (!isPanButton(e.button)) return false;
+    if (!isPanButton(e.button) && !isSpacePan(e)) return false;
     e.preventDefault();
     const p = worldFromEvent(e);
     if (!p) return false;

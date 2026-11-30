@@ -5,6 +5,7 @@ import {
   CONNECT_RADIUS,
   MAX_CELLS,
   MIN_CELLS,
+  ROAD_HIT_RADIUS,
 } from "./tokens.js";
 
 const DEG = Math.PI / 180;
@@ -108,6 +109,38 @@ export function nearestAttachment(pointer, segments, maxDist = CONNECT_RADIUS) {
     if (d <= bestD) {
       bestD = d;
       best = p;
+    }
+  }
+  return best;
+}
+
+/**
+ * Closest point on any road centerline within --hit-road-pad (+ half width).
+ * Used for hover / pick; attach still uses CONNECT_RADIUS (--attach-hit-pad).
+ */
+export function nearestRoadHit(pointer, segments, maxDist = ROAD_HIT_RADIUS) {
+  if (!segments || !segments.length) return null;
+  let best = null;
+  let bestD = maxDist;
+  for (const seg of segments) {
+    const ax = seg.start.x;
+    const az = seg.start.z;
+    const bx = seg.end.x;
+    const bz = seg.end.z;
+    const abx = bx - ax;
+    const abz = bz - az;
+    const len2 = abx * abx + abz * abz;
+    let t = 0;
+    if (len2 > 1e-12) {
+      t = ((pointer.x - ax) * abx + (pointer.z - az) * abz) / len2;
+      t = Math.max(0, Math.min(1, t));
+    }
+    const x = ax + abx * t;
+    const z = az + abz * t;
+    const d = Math.hypot(pointer.x - x, pointer.z - z);
+    if (d <= bestD) {
+      bestD = d;
+      best = { x, z, t, segment: seg, dist: d };
     }
   }
   return best;
