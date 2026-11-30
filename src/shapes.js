@@ -103,6 +103,7 @@ export function makePark(size = H * 1.4) {
   );
   mesh.position.y = 0.01;
   mesh.userData.kind = "park";
+  mesh.userData.size = size;
   mesh.userData.radius = size * 0.55;
   return mesh;
 }
@@ -115,6 +116,7 @@ export function makeWater(size = H * 1.6) {
   );
   mesh.position.y = 0.008;
   mesh.userData.kind = "water";
+  mesh.userData.size = size;
   mesh.userData.radius = size * 0.55;
   return mesh;
 }

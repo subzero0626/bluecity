@@ -52,6 +52,12 @@
   --budget-car-max: 40;
   --budget-house-soft: 200;
   --budget-tree-soft: 120;
+  --motion-save-menu: 120ms;
+  --motion-save-flash: 160ms;
+  --motion-load-fade: 160ms;
+  --motion-toast-fail-hold: 1800ms;
+  --motion-toast-fail-out: 120ms;
+  --save-row-h: 36px;
 
   --focus-ring-width: 1px;
   --focus-ring-color: var(--color-accent);
@@ -107,12 +113,23 @@ body,
   opacity: 0.9;
 }
 
-/* Design B: corner circular button — hover 100 / press 90 / select 120 */
-.hud-corner {
-  pointer-events: auto;
+/* Design B: corner menu + save sheet (inline-2, no modal) */
+.hud-corner-wrap {
+  pointer-events: none;
   position: absolute;
   top: 1rem;
   right: 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.hud-corner {
+  pointer-events: auto;
+  position: relative;
+  top: auto;
+  right: auto;
   width: var(--hud-hit);
   height: var(--hud-hit);
   border-radius: 50%;
@@ -166,6 +183,86 @@ body,
 .hud-corner:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: var(--focus-ring-offset);
+}
+
+.save-sheet {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 9.5rem;
+  opacity: 0;
+  transition: opacity var(--motion-save-menu) var(--motion-ease);
+}
+
+.save-sheet.is-open {
+  opacity: 1;
+}
+
+.save-row {
+  height: var(--save-row-h);
+  padding: 0 0.6rem;
+  border: none;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: right;
+  cursor: pointer;
+}
+
+.save-row:hover {
+  color: var(--color-accent);
+}
+
+.save-row:focus {
+  outline: none;
+}
+
+.save-row:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.save-status {
+  margin: 0.15rem 0.6rem 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-align: right;
+  color: var(--color-ink);
+  opacity: 0.55;
+  transition: color var(--motion-save-flash) var(--motion-ease);
+}
+
+.save-status.is-flash {
+  color: var(--color-accent);
+  opacity: 1;
+}
+
+.toast-fail {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  bottom: 1.75rem;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--color-ink);
+  opacity: 0;
+  transition: opacity var(--motion-toast-fail-out) var(--motion-ease);
+}
+
+.toast-fail.is-show {
+  opacity: 1;
+  color: var(--color-accent);
+  transition: opacity var(--motion-save-flash) var(--motion-ease),
+    color var(--motion-save-flash) var(--motion-ease);
+}
+
+.toast-fail.is-ink {
+  color: var(--color-ink);
 }
 
 /* Backlog 12: empty-map one-line hint */
@@ -289,6 +386,11 @@ body,
     --motion-camera-hint-out: var(--motion-reduce-off);
     --motion-undo-fade: var(--motion-reduce-cap);
     --motion-redo-fade: var(--motion-reduce-cap);
+    --motion-save-menu: var(--motion-reduce-cap);
+    --motion-save-flash: var(--motion-reduce-cap);
+    --motion-load-fade: var(--motion-reduce-cap);
+    --motion-toast-fail-hold: var(--motion-reduce-cap);
+    --motion-toast-fail-out: var(--motion-reduce-off);
   }
 
   .empty-hint.is-in,

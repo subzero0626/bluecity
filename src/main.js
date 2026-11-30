@@ -13,6 +13,12 @@ import {
   snapSegmentWithConnect,
 } from "./snap.js";
 import {
+  captureSnapshot,
+  loadSlot,
+  readSlotMeta,
+  writeSlot,
+} from "./save.js";
+import {
   CAMERA_FRUSTUM,
   CELL_L,
   MAX_CELLS,
@@ -23,6 +29,7 @@ import {
   ZOOM_WHEEL_STEP,
   copy,
   motion,
+  saveSlot,
   tokens,
 } from "./tokens.js";
 
@@ -74,8 +81,6 @@ const denyFlash = document.getElementById("deny-flash");
 const CAMERA_HINT_KEY = "bluecity-camera-hint-seen";
 let cameraHintArmed = false;
 wireHints();
-wireHud();
-wireHistoryKeys();
 
 const history = new StrokeHistory({
   roads,
@@ -91,6 +96,9 @@ const history = new StrokeHistory({
     }
   },
 });
+
+wireSaveMenu();
+wireHistoryKeys();
 
 // Backlog 12: start empty — no seed road so hint can show.
 showEmptyHint();
@@ -408,12 +416,180 @@ function pulseDeny(kind = "general") {
   if (kind === "snap" || kind === "attach") roads.triggerSnapDeny();
 }
 
-/** Minimal HUD: corner menu — focus-ring tokens. */
-function wireHud() {
+/**
+ * Corner menu → inline save sheet (slot 1).
+ * S/L shortcuts · Esc closes menu first (toast > save-menu).
+ */
+function wireSaveMenu() {
   const btn = document.getElementById("hud-menu");
-  if (!btn) return;
+  const sheet = document.getElementById("save-sheet");
+  const saveBtn = document.getElementById("save-btn");
+  const loadBtn = document.getElementById("load-btn");
+  const statusEl = document.getElementById("save-status");
+  const toastEl = document.getElementById("toast-fail");
+  if (!btn || !sheet || !saveBtn || !loadBtn || !statusEl) return;
+
+  saveBtn.textContent = saveSlot.copySave;
+  loadBtn.textContent = saveSlot.copyLoad;
+
+  let menuOpen = false;
+  let overwriteArmed = false;
+  let flashTimer = 0;
+  let toastTimer = 0;
+  let busy = false;
+
+  function refreshStatus(text) {
+    const meta = readSlotMeta();
+    if (text) {
+      statusEl.textContent = text;
+      return;
+    }
+    if (meta.empty) {
+      statusEl.textContent = saveSlot.copyEmpty;
+      overwriteArmed = false;
+    } else {
+      statusEl.textContent = saveSlot.copySaveOk;
+    }
+  }
+
+  function flashStatus(copy) {
+    statusEl.textContent = copy;
+    statusEl.classList.remove("is-flash");
+    void statusEl.offsetWidth;
+    statusEl.classList.add("is-flash");
+    window.clearTimeout(flashTimer);
+    flashTimer = window.setTimeout(() => {
+      statusEl.classList.remove("is-flash");
+    }, motionMs(motion.saveFlashMs) + 20);
+  }
+
+  function showFailToast(copy) {
+    if (!toastEl) {
+      statusEl.textContent = copy;
+      pulseDeny("general");
+      return;
+    }
+    toastEl.hidden = false;
+    toastEl.textContent = copy;
+    toastEl.classList.remove("is-show", "is-ink");
+    void toastEl.offsetWidth;
+    toastEl.classList.add("is-show");
+    pulseDeny("general");
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      toastEl.classList.add("is-ink");
+    }, motionMs(motion.saveFlashMs));
+    toastTimer = window.setTimeout(() => {
+      toastEl.classList.remove("is-show", "is-ink");
+      toastEl.hidden = true;
+    }, motionMs(motion.toastFailHoldMs));
+  }
+
+  function openMenu() {
+    menuOpen = true;
+    sheet.hidden = false;
+    void sheet.offsetWidth;
+    sheet.classList.add("is-open");
+    btn.classList.add("is-selected");
+    btn.setAttribute("aria-expanded", "true");
+    refreshStatus();
+  }
+
+  function closeMenu() {
+    if (!menuOpen) return false;
+    menuOpen = false;
+    sheet.classList.remove("is-open");
+    btn.classList.remove("is-selected");
+    btn.setAttribute("aria-expanded", "false");
+    const done = () => {
+      if (!menuOpen) sheet.hidden = true;
+      sheet.removeEventListener("transitionend", done);
+    };
+    sheet.addEventListener("transitionend", done);
+    window.setTimeout(done, motionMs(motion.saveMenuMs) + 40);
+    overwriteArmed = false;
+    return true;
+  }
+
+  function doSave() {
+    if (busy) return;
+    const meta = readSlotMeta();
+    if (!meta.empty && !overwriteArmed) {
+      overwriteArmed = true;
+      refreshStatus(saveSlot.copyOverwrite);
+      return;
+    }
+    try {
+      writeSlot(captureSnapshot(roads, props));
+      overwriteArmed = false;
+      flashStatus(saveSlot.copySaveOk);
+    } catch {
+      showFailToast(saveSlot.copySaveFail);
+    }
+  }
+
+  async function doLoad() {
+    if (busy) return;
+    const meta = readSlotMeta();
+    if (meta.empty) {
+      pulseDeny("general");
+      refreshStatus(saveSlot.copyEmpty);
+      return;
+    }
+    busy = true;
+    try {
+      const result = await loadSlot({
+        roads,
+        cars,
+        propsGroup: props,
+        placer,
+        history,
+        onEmptyChange: (empty) => {
+          if (empty) showEmptyHint();
+          else hideEmptyHint();
+        },
+      });
+      if (result.fail) showFailToast(saveSlot.copyLoadFail);
+      else if (result.empty) {
+        pulseDeny("general");
+        refreshStatus(saveSlot.copyEmpty);
+      } else flashStatus(saveSlot.copyLoadOk);
+    } catch {
+      showFailToast(saveSlot.copyLoadFail);
+    }
+    busy = false;
+  }
+
   btn.addEventListener("click", () => {
-    btn.classList.toggle("is-selected");
+    if (menuOpen) closeMenu();
+    else openMenu();
+  });
+  saveBtn.addEventListener("click", doSave);
+  loadBtn.addEventListener("click", doLoad);
+  refreshStatus();
+
+  window.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    const key = e.key.toLowerCase();
+    if (key === "escape") {
+      if (toastEl && !toastEl.hidden) {
+        toastEl.classList.remove("is-show", "is-ink");
+        toastEl.hidden = true;
+        e.preventDefault();
+        return;
+      }
+      if (closeMenu()) e.preventDefault();
+      return;
+    }
+    if (key === "s" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      if (!menuOpen) openMenu();
+      doSave();
+    } else if (key === "l" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      if (!menuOpen) openMenu();
+      doLoad();
+    }
   });
 }
 

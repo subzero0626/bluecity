@@ -144,6 +144,12 @@ export const motion = {
   placeHousePeak: 1.05,
   placeTreeFrom: 0.8,
   placeTreePeak: 1.04,
+  /** Save slot 1 (design B). */
+  saveMenuMs: 120,
+  saveFlashMs: 160,
+  loadFadeMs: 160,
+  toastFailHoldMs: 1800,
+  toastFailOutMs: 120,
   reduceCapMs: 80,
   reduceOffMs: 0,
   easeOut: (t) => {
@@ -183,6 +189,27 @@ export const budget = {
 export const copy = {
   emptyHint: "드래그해서 도로를 그어요",
   cameraHint: "휠로 확대·축소, 우클릭으로 이동",
+};
+
+/** --undo-stack-max */
+export const UNDO_STACK_MAX = 50;
+
+/**
+ * Local save slot 1 — design-tokens «로컬 저장 슬롯 1».
+ * autosave off · export none · load-unsaved replace.
+ */
+export const saveSlot = {
+  slots: 1,
+  key: "bluecity.slot1",
+  rowH: 36,
+  copySave: "저장",
+  copyLoad: "불러오기",
+  copyEmpty: "저장된 도시 없음",
+  copySaveOk: "저장됨",
+  copyLoadOk: "불러옴",
+  copyOverwrite: "다시 누르면 덮어씀",
+  copySaveFail: "저장하지 못했어요",
+  copyLoadFail: "불러오지 못했어요",
 };
 
 /** Pick a building face color by mix weights. */
