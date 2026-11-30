@@ -80,6 +80,17 @@
   --cursor-select: default;
   --cursor-hud: pointer;
 
+  /* Shortcuts — design-tokens «IME · map-no-text-focus · blur» */
+  --shortcut-ime-block: true;
+  --shortcut-when: map-no-text-focus;
+  --shortcut-ime-keys: all-game;
+  --shortcut-focus-exempt: none;
+  --shortcut-key-repeat: ignore;
+  --shortcut-ignore-caps: true;
+  --shortcut-help: off;
+  --pointer-capture-draw: true;
+  --pointer-blur-clears-space: true;
+
   color-scheme: light;
   font-family: "Segoe UI", "Noto Sans KR", sans-serif;
 }

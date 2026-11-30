@@ -7,6 +7,7 @@ import { createCursorController } from "./cursors.js";
 import { createPanController } from "./pan-camera.js";
 import { PropPlacer } from "./props.js";
 import { RoadNetwork } from "./roads.js";
+import { createShortcutGate } from "./shortcuts.js";
 import {
   cellLengthForAngle,
   resolveStrokeStart,
@@ -469,19 +470,32 @@ function wireHud() {
 }
 
 function wireHistoryKeys() {
+  const gate = createShortcutGate({
+    onClearSpace: () => {
+      if (!spaceDown) return;
+      spaceDown = false;
+      cursors.refresh();
+    },
+  });
+  gate.attach();
+
   window.addEventListener("keydown", (e) => {
-    if (e.code === "Space" && !e.repeat) {
-      if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    // --shortcut-ime-block · --shortcut-when: map-no-text-focus
+    if (!gate.allows(e)) return;
+    // --shortcut-key-repeat: ignore
+    if (gate.isRepeat(e)) return;
+
+    if (e.code === "Space") {
       e.preventDefault();
       spaceDown = true;
       cursors.refresh();
       return;
     }
+    // --shortcut-ignore-caps: compare lowercased
     const key = e.key.toLowerCase();
     const mod = e.metaKey || e.ctrlKey;
     // Design tokens: Z / Shift+Z (also Ctrl/Cmd+Z)
     if (key === "z" && !e.shiftKey && (mod || !e.altKey)) {
-      if (!mod && e.target && /input|textarea/i.test(e.target.tagName)) return;
       e.preventDefault();
       history.undo();
     } else if ((key === "z" && e.shiftKey) || (mod && key === "y")) {
@@ -490,12 +504,8 @@ function wireHistoryKeys() {
     }
   });
   window.addEventListener("keyup", (e) => {
-    if (e.code === "Space") {
-      spaceDown = false;
-      cursors.refresh();
-    }
-  });
-  window.addEventListener("blur", () => {
+    if (e.code !== "Space") return;
+    // Always clear Space on keyup (even if IME just ended)
     spaceDown = false;
     cursors.refresh();
   });
