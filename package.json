@@ -5,7 +5,7 @@
   "description": "BlueCity web MVP prototype",
   "type": "module",
   "scripts": {
-    "test": "node tests/mvp.test.mjs && node tests/playfix-top5.verify.mjs && node tests/road-feel.test.mjs && node tests/decorations.test.mjs && node tests/collect.test.mjs && node tests/markings.test.mjs && node tests/erase-road.test.mjs && node tests/waterfall.test.mjs && node tests/bridge.test.mjs",
+    "test": "node tests/mvp.test.mjs && node tests/playfix-top5.verify.mjs && node tests/road-feel.test.mjs && node tests/decorations.test.mjs && node tests/collect.test.mjs && node tests/markings.test.mjs && node tests/erase-road.test.mjs && node tests/waterfall.test.mjs && node tests/bridge.test.mjs && node tests/tunnel.test.mjs",
     "test:browser": "node tests/browser-top5.verify.mjs",
     "test:road-feel": "node tests/road-feel.browser.mjs",
     "test:decorate": "node tests/decorate.browser.mjs",
@@ -14,6 +14,7 @@
     "test:erase": "node tests/erase-road.browser.mjs",
     "test:waterfall": "node tests/waterfall.browser.mjs",
     "test:bridge": "node tests/bridge.browser.mjs",
+    "test:tunnel": "node tests/tunnel.browser.mjs",
     "test:all": "npm test && npm run test:browser"
   },
   "devDependencies": {

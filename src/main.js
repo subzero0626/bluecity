@@ -691,6 +691,31 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.fillRect(r * 0.68, -r * 0.72, r * 0.12, r * 0.9);
     ctx.fillStyle = spec.color;
     ctx.fillRect(-r * 0.72, r * 0.02, r * 1.44, r * 0.12);
+  } else if (deco.kind === "tunnel") {
+    ctx.fillStyle = spec.color;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.75, r * 0.35);
+    ctx.lineTo(-r * 0.75, -r * 0.1);
+    ctx.quadraticCurveTo(0, -r * 0.95, r * 0.75, -r * 0.1);
+    ctx.lineTo(r * 0.75, r * 0.35);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = spec.rim || "#d9d3c7";
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.48, r * 0.28);
+    ctx.lineTo(-r * 0.48, 0);
+    ctx.quadraticCurveTo(0, -r * 0.7, r * 0.48, 0);
+    ctx.lineTo(r * 0.48, r * 0.28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = spec.mouth || "#2c3338";
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.32, r * 0.22);
+    ctx.lineTo(-r * 0.32, r * 0.02);
+    ctx.quadraticCurveTo(0, -r * 0.48, r * 0.32, r * 0.02);
+    ctx.lineTo(r * 0.32, r * 0.22);
+    ctx.closePath();
+    ctx.fill();
   } else if (deco.kind === "fountain") {
     ctx.fillStyle = spec.stone;
     ctx.beginPath();
@@ -841,7 +866,7 @@ function draw(now = 0) {
     }
   }
 
-  drawPlacedDecorations("tree", "fountain", "bench", "statue", "waterfall", "bridge");
+  drawPlacedDecorations("tree", "fountain", "bench", "statue", "waterfall", "bridge", "tunnel");
   drawActors();
   drawDecorationGhost();
   drawIntersections();
