@@ -724,6 +724,17 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.fillRect(-r * 0.8, -r * 0.28, r * 1.6, r * 0.18);
     ctx.fillStyle = spec.edge || "#d9d3c7";
     ctx.fillRect(-r * 0.8, -r * 0.34, r * 1.6, r * 0.07);
+  } else if (deco.kind === "lookout") {
+    ctx.fillStyle = spec.color;
+    ctx.fillRect(-r * 0.18, -r * 0.1, r * 0.36, r * 0.95);
+    ctx.fillStyle = spec.deck || "#e07a5f";
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 0.28, r * 0.62, r * 0.24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = spec.cap || "#8d8a84";
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.52, r * 0.18, 0, Math.PI * 2);
+    ctx.fill();
   } else if (deco.kind === "fountain") {
     ctx.fillStyle = spec.stone;
     ctx.beginPath();
@@ -874,7 +885,17 @@ function draw(now = 0) {
     }
   }
 
-  drawPlacedDecorations("tree", "fountain", "bench", "statue", "waterfall", "bridge", "tunnel", "overpass");
+  drawPlacedDecorations(
+    "tree",
+    "fountain",
+    "bench",
+    "statue",
+    "waterfall",
+    "bridge",
+    "tunnel",
+    "overpass",
+    "lookout"
+  );
   drawActors();
   drawDecorationGhost();
   drawIntersections();
