@@ -53,7 +53,9 @@ export function snapSegment(start, pointer) {
     };
   }
   const angle = snapAngleRad(Math.atan2(dz, dx));
-  const { length, cells, cell } = snapLength(rawLen, angle);
+  // Project onto snapped heading so cell count grows with drag along the ray.
+  const projected = Math.max(0, dx * Math.cos(angle) + dz * Math.sin(angle));
+  const { length, cells, cell } = snapLength(projected, angle);
   const diagonal = isDiagonalAngle(angle);
   return {
     end: {
