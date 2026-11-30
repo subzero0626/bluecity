@@ -100,11 +100,13 @@ export const ZOOM_MAX = 22;
 export const ZOOM_WHEEL_STEP = 0.0018;
 
 /**
- * Pan clamp: keep look-at near content so flick coast cannot empty the view.
- * Soft pad grows with content bbox (roads/props); floor = seed neighborhood.
+ * Pan clamp (tester #35 FAIL fix): keep view overlapping content.
+ * lookAt range = content ± (viewHalf − keep). keep = KEEP_FRAC × viewHalf.
+ * Old pad 6L / minHalf 8L were wider than the ortho frustum → empty white.
  */
-export const PAN_CLAMP_PAD = CELL_L * 6;
-export const PAN_CLAMP_MIN_HALF = CELL_L * 8;
+export const PAN_CLAMP_KEEP_FRAC = 0.5;
+/** When no roads yet — small seed neighborhood only. */
+export const PAN_CLAMP_EMPTY_HALF = CELL_L * 2;
 
 /**
  * Motion from design-tokens.md (incl. HUD micro + empty/undo).
