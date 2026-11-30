@@ -16,6 +16,7 @@ export const UNLOCKABLES = [
   },
   { kind: "bridge", label: "현수교", radius: 14, color: "#c4b8a5", tower: "#8d8a84", cable: "#5c6570" },
   { kind: "tunnel", label: "터널", radius: 11, color: "#8d7562", mouth: "#2c3338", rim: "#d9d3c7" },
+  { kind: "overpass", label: "고가도로", radius: 13, color: "#9aa3ad", pillar: "#6e6256", edge: "#d9d3c7" },
 ];
 
 export function offerChoices(roadStrokes, ownedKinds = []) {
