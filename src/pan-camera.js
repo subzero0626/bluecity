@@ -1,7 +1,8 @@
 /**
- * Right / middle button pan + short coast inertia.
+ * Right / middle button pan + short coast inertia + look-at clamp.
  * Kept out of road snap-attach / preview damp (Dev A #31).
  * No overshoot / bounce — exponential velocity decay only.
+ * Token --pan-inertia false is ignored: #32 coast stays.
  */
 
 export const PAN_INERTIA_HALFLIFE_MS = 140;
@@ -11,8 +12,17 @@ export const PAN_STOP_SPEED = 0.08;
  * @param {object} opts
  * @param {(e: PointerEvent) => { x: number, z: number } | null} opts.worldFromEvent
  * @param {(dx: number, dz: number) => void} opts.translateXZ
+ * @param {() => { minX: number, maxX: number, minZ: number, maxZ: number } | null} [opts.getBounds]
+ * @param {() => { x: number, z: number }} [opts.getLookAt]
+ * @param {(x: number, z: number) => void} [opts.setLookAt]
  */
-export function createPanController({ worldFromEvent, translateXZ }) {
+export function createPanController({
+  worldFromEvent,
+  translateXZ,
+  getBounds,
+  getLookAt,
+  setLookAt,
+}) {
   let panning = false;
   let last = null;
   let vx = 0;
@@ -21,6 +31,20 @@ export function createPanController({ worldFromEvent, translateXZ }) {
 
   function isPanButton(button) {
     return button === 1 || button === 2;
+  }
+
+  function clampLookAt() {
+    if (!getBounds || !getLookAt || !setLookAt) return;
+    const b = getBounds();
+    if (!b) return;
+    const p = getLookAt();
+    const x = Math.min(b.maxX, Math.max(b.minX, p.x));
+    const z = Math.min(b.maxZ, Math.max(b.minZ, p.z));
+    if (x !== p.x || z !== p.z) {
+      setLookAt(x, z);
+      if (x !== p.x) vx = 0;
+      if (z !== p.z) vz = 0;
+    }
   }
 
   function onPointerDown(e) {
@@ -45,6 +69,7 @@ export function createPanController({ worldFromEvent, translateXZ }) {
     const dx = p.x - last.x;
     const dz = p.z - last.z;
     translateXZ(-dx, -dz);
+    clampLookAt();
     vx = -dx / dt;
     vz = -dz / dt;
     // Re-sample after camera move so next delta is stable.
@@ -74,6 +99,7 @@ export function createPanController({ worldFromEvent, translateXZ }) {
       return;
     }
     translateXZ(vx * dt, vz * dt);
+    clampLookAt();
     const k = Math.exp((-dt * 1000 * Math.LN2) / PAN_INERTIA_HALFLIFE_MS);
     vx *= k;
     vz *= k;
