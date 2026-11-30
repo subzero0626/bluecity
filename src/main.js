@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { CarSystem } from "./cars.js";
 import { RoadNetwork } from "./roads.js";
 import { makeHouse, makeTree } from "./shapes.js";
-import { snapSegment } from "./snap.js";
+import { resolveStrokeStart, snapSegmentWithConnect } from "./snap.js";
 import { CELL_L, motion, tokens } from "./tokens.js";
 
 const canvas = document.getElementById("game");
@@ -81,9 +81,12 @@ function worldFromEvent(e) {
 canvas.addEventListener("pointerdown", (e) => {
   const p = worldFromEvent(e);
   if (!p) return;
+  const resolved = resolveStrokeStart(p, roads.segments);
+  // Existing network: only start from an end or edge cell.
+  if (!resolved) return;
   canvas.setPointerCapture(e.pointerId);
   drawing = true;
-  start = { x: p.x, z: p.z };
+  start = resolved.start;
   lastSnapped = null;
 });
 
@@ -91,7 +94,7 @@ canvas.addEventListener("pointermove", (e) => {
   if (!drawing || !start) return;
   const p = worldFromEvent(e);
   if (!p) return;
-  lastSnapped = snapSegment(start, p);
+  lastSnapped = snapSegmentWithConnect(start, p, roads.segments);
   roads.setPreview(start, lastSnapped);
 });
 
@@ -100,7 +103,7 @@ canvas.addEventListener("pointerup", (e) => {
   drawing = false;
   const p = worldFromEvent(e) || (lastSnapped && lastSnapped.end);
   if (start && p) {
-    const snapped = snapSegment(start, p);
+    const snapped = snapSegmentWithConnect(start, p, roads.segments);
     const seg = roads.commit(start, snapped);
     if (seg) {
       cars.onRoadAdded(seg, roads);
