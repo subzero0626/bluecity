@@ -21,6 +21,10 @@ export const ROAD_RULES = {
   snapDeg: 15,
 };
 
+const BUILDING_GAP = 96;
+const BUILDINGS_PER_STROKE = 3;
+const JOIN_REACH = 28;
+
 function chooseBuildingType(index) {
   return BUILDING_TYPES[index % BUILDING_TYPES.length];
 }
@@ -109,8 +113,56 @@ function maybePlaceBuilding(center, tangent, index) {
   return true;
 }
 
-function spawnBuildingsForRoad(road) {
-  let points = sampleAlongLine(road.start, road.end, 20).filter(
+function closestPointOnSegment(point, a, b) {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const abLenSq = abx * abx + aby * aby;
+  if (abLenSq < 1e-8) {
+    return { x: a.x, y: a.y };
+  }
+  const t = Math.max(0, Math.min(1, ((point.x - a.x) * abx + (point.y - a.y) * aby) / abLenSq));
+  return { x: a.x + abx * t, y: a.y + aby * t };
+}
+
+function snapEndpoint(point, roads) {
+  let best = null;
+  let bestDist = JOIN_REACH;
+  for (const road of roads) {
+    const dist = pointToSegmentDistance(point, road.start, road.end);
+    if (dist > 0.4 && dist <= bestDist) {
+      bestDist = dist;
+      best = closestPointOnSegment(point, road.start, road.end);
+    }
+  }
+  return best;
+}
+
+function snapPolylineEnds(points, roads) {
+  if (points.length < 2 || roads.length === 0) {
+    return;
+  }
+  for (const index of [0, points.length - 1]) {
+    const snapped = snapEndpoint(points[index], roads);
+    if (!snapped) {
+      continue;
+    }
+    const next = points.map((point, pointIndex) => (pointIndex === index ? snapped : point));
+    const keepsLength = next.every((point, pointIndex) => {
+      if (pointIndex === 0) {
+        return true;
+      }
+      const before = distance(points[pointIndex - 1], points[pointIndex]);
+      const after = distance(next[pointIndex - 1], next[pointIndex]);
+      return before < ROAD_RULES.minLength || after >= ROAD_RULES.minLength;
+    });
+    if (keepsLength) {
+      points[index] = snapped;
+    }
+  }
+}
+
+function spawnBuildingsForRoad(road, limit) {
+  let points = sampleAlongLine(road.start, road.end, BUILDING_GAP).filter(
     (point) => distance(point, road.start) > 14 && distance(point, road.end) > 14
   );
   if (points.length === 0) {
@@ -128,11 +180,11 @@ function spawnBuildingsForRoad(road) {
   });
 
   let added = 0;
-  points.forEach((p, idx) => {
-    if (maybePlaceBuilding(p, tangent, idx)) {
+  for (let idx = 0; idx < points.length && added < limit; idx += 1) {
+    if (maybePlaceBuilding(points[idx], tangent, idx)) {
       added += 1;
     }
-  });
+  }
   return added;
 }
 
@@ -198,7 +250,7 @@ export function addRoad(start, end) {
   recordRoadStroke();
 
   // Spawn against original geometry before intersection splits rewrite the road list.
-  const buildingsAdded = spawnBuildingsForRoad(road);
+  const buildingsAdded = spawnBuildingsForRoad(road, BUILDINGS_PER_STROKE);
   recomputeIntersections();
   settleBuildings();
 
@@ -207,6 +259,7 @@ export function addRoad(start, end) {
 
 export function commitRoadDrag(drag) {
   const points = finalizeDragPoints(drag);
+  snapPolylineEnds(points, state.roads);
   const parts = [];
   for (let i = 0; i < points.length - 1; i += 1) {
     if (distance(points[i], points[i + 1]) >= ROAD_RULES.minLength) {
@@ -230,7 +283,11 @@ export function commitRoadDrag(drag) {
 
   let buildingsAdded = 0;
   for (const road of created) {
-    buildingsAdded += spawnBuildingsForRoad(road);
+    const room = BUILDINGS_PER_STROKE - buildingsAdded;
+    if (room <= 0) {
+      break;
+    }
+    buildingsAdded += spawnBuildingsForRoad(road, room);
   }
   recordRoadStroke();
   recomputeIntersections();

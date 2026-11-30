@@ -1,6 +1,6 @@
 import { bridgeFootprints, bridgeLocal, paintBridge } from "./bridge-visual.js";
 import { commitRoadDrag, eraseRoad, ROAD_RULES, roadAt } from "./city.js";
-import { acceptOffer, offerChoices } from "./collect.js";
+import { acceptOffer, dismissOffer, offerChoices } from "./collect.js";
 import {
   beginPlacement,
   cancelPlacement,
@@ -893,12 +893,15 @@ function drawActors() {
     ctx.save();
     ctx.translate(point.x, point.y);
     ctx.rotate(Math.atan2(to.y - from.y, to.x - from.x));
-    const length = Math.max(22, 28 * camera.zoom * 0.62);
-    const width = Math.max(12, 14 * camera.zoom * 0.5);
+    const length = Math.max(48, 36 * camera.zoom);
+    const width = Math.max(22, 16 * camera.zoom);
     ctx.fillStyle = car.color;
     ctx.beginPath();
     ctx.ellipse(0, 0, length / 2, width / 2, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#243044";
+    ctx.stroke();
     ctx.fillStyle = "#243044";
     ctx.beginPath();
     ctx.ellipse(length * 0.12, 0, length * 0.16, width * 0.26, 0, 0, Math.PI * 2);
@@ -910,12 +913,42 @@ function drawActors() {
     if (!building) {
       continue;
     }
-    const point = worldToScreen(personPoint(building, person), camera);
+    const base = worldToScreen(building.center, camera);
+    const pace = worldToScreen(personPoint(building, person), camera);
+    let sideX = 1;
+    let sideY = 0;
+    let awayX = 0;
+    let awayY = 1;
+    let nearest = Infinity;
+    for (const road of state.roads) {
+      const from = worldToScreen(road.start, camera);
+      const to = worldToScreen(road.end, camera);
+      const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+      const gap = Math.hypot(mid.x - base.x, mid.y - base.y);
+      if (gap < nearest) {
+        nearest = gap;
+        const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+        sideX = (to.x - from.x) / len;
+        sideY = (to.y - from.y) / len;
+        awayX = base.x - mid.x;
+        awayY = base.y - mid.y;
+      }
+    }
+    const awayLen = Math.hypot(awayX, awayY) || 1;
     ctx.save();
-    ctx.translate(point.x, point.y);
-    ctx.fillStyle = person.color;
+    ctx.translate(
+      base.x + sideX * 36 + (awayX / awayLen) * 10 + (pace.x - base.x),
+      base.y + sideY * 36 + (awayY / awayLen) * 10
+    );
+    ctx.fillStyle = "#243044";
+    ctx.fillRect(-7, -16, 14, 24);
     ctx.beginPath();
-    ctx.arc(0, 0, Math.max(2.4, 3 * camera.zoom * 0.4), 0, Math.PI * 2);
+    ctx.arc(0, -22, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = person.color;
+    ctx.fillRect(-5, -14, 10, 20);
+    ctx.beginPath();
+    ctx.arc(0, -22, 5, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -1317,6 +1350,14 @@ window.addEventListener("mouseup", (event) => {
     return;
   }
 
+  if (input.drawingRoad && input.drag && screenDistance(decorate.pointerStart, screen) < 14) {
+    input.drawingRoad = false;
+    input.drag = null;
+    decorate.pointerStart = null;
+    setModeUI("idle");
+    return;
+  }
+
   pushHistory();
   const result = commitRoadDrag(input.drag);
   if (!result.ok) {
@@ -1359,6 +1400,12 @@ canvas.addEventListener(
 
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
+    const modal = document.getElementById("offerModal");
+    if (modal && !modal.hidden) {
+      dismissOffer();
+      refreshHud();
+      return;
+    }
     resetDecorateTool(true);
     return;
   }

@@ -45,6 +45,10 @@ export function offerChoices(roadStrokes, ownedKinds = []) {
   return choices;
 }
 
+export function dismissOffer() {
+  state.offeredAtStroke = state.roadStrokes;
+}
+
 export function acceptOffer(kind) {
   const spec = UNLOCKABLES.find((item) => item.kind === kind);
   if (!spec) {

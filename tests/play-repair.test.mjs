@@ -18,7 +18,7 @@ globalThis.localStorage = {
 };
 
 const { resetState, state } = await import("../src/state.js");
-const { acceptOffer } = await import("../src/collect.js");
+const { acceptOffer, dismissOffer } = await import("../src/collect.js");
 const { addRoad, commitRoadDrag } = await import("../src/city.js");
 const { beginPlacement, commitPlacement, getDecorationSpec, placementBlockReason } = await import(
   "../src/decorations.js"
@@ -131,10 +131,44 @@ clearAll();
   assert.equal(placed.ok, true, "a bridge can sit across a road");
 }
 
+clearAll();
+
+{
+  const result = addRoad({ x: 0, y: 0 }, { x: 420, y: 0 });
+  assert.equal(result.ok, true);
+  assert.ok(result.buildingsAdded >= 1);
+  assert.ok(result.buildingsAdded <= 3, "one stroke must not fill the 10-building goal");
+  assertCityClear("long-road", 1);
+  assertCityClear("long-road-play", 1.8);
+}
+
+clearAll();
+
+{
+  addRoad({ x: 0, y: 0 }, { x: 120, y: 0 });
+  const before = state.intersections.length;
+  let drag = createRoadDrag({ x: 50, y: 48 });
+  drag = updateRoadDrag(drag, { x: 50, y: 12 });
+  const joined = commitRoadDrag(drag);
+  assert.equal(joined.ok, true);
+  assert.ok(state.intersections.length > before, "an L end that reaches a road becomes an intersection");
+}
+
+clearAll();
+
+{
+  state.roadStrokes = 6;
+  dismissOffer();
+  assert.equal(state.offeredAtStroke, 6);
+}
+
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 const placeFn = main.slice(main.indexOf("function placeAt"), main.indexOf("function moveAt"));
 assert.match(placeFn, /resetDecorateTool\(false\)/);
-assert.match(main, /28 \* camera\.zoom \* 0\.62/);
+assert.match(main, /Math\.max\(48, 36 \* camera\.zoom\)/);
+assert.match(main, /fillRect\(-5, -14, 10, 20\)/);
+assert.match(main, /input\.drawingRoad && input\.drag && screenDistance\(decorate\.pointerStart, screen\) < 14/);
+assert.match(main, /dismissOffer\(\)/);
 assert.match(main, /offer-icon/);
 assert.doesNotMatch(main, /전력|인구|세금|신호등/);
 
