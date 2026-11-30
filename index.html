@@ -91,6 +91,8 @@
             <button id="deleteDecoBtn" class="btn" type="button" aria-pressed="false">삭제</button>
           </div>
           <p id="metricDecorations" class="segment-hint">장식 0</p>
+          <p class="segment-hint">도로를 3번 그리면 새 장식 3개 중 하나를 고릅니다.</p>
+          <ul id="ownedList" class="owned-list" aria-label="보유 장식"></ul>
         </section>
 
         <details class="hud-details">
@@ -183,6 +185,13 @@
 
     <canvas id="cityCanvas" width="1400" height="900" aria-label="도시 월드 캔버스"></canvas>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <div id="offerModal" class="offer" hidden>
+      <div class="offer__card" role="dialog" aria-labelledby="offerTitle">
+        <h2 id="offerTitle">새 장식</h2>
+        <p>하나만 고르면 보유 목록에 들어갑니다.</p>
+        <div id="offerChoices" class="buttons"></div>
+      </div>
+    </div>
 
     <script type="module" src="./src/main.js"></script>
   </body>

@@ -1,4 +1,5 @@
 import { commitRoadDrag, ROAD_RULES } from "./city.js";
+import { acceptOffer, offerChoices } from "./collect.js";
 import {
   beginPlacement,
   cancelPlacement,
@@ -11,6 +12,7 @@ import {
   placementBlockReason,
 } from "./decorations.js";
 import { screenToWorld, worldToScreen } from "./geometry.js";
+import { carPoint, createLife, personPoint, stepLife } from "./life.js";
 import { layoutTrees } from "./placement.js";
 import {
   createRoadDrag,
@@ -85,6 +87,9 @@ const decorate = {
   previewCenter: null,
   pointerStart: null,
 };
+
+const life = createLife();
+let lastFrame = 0;
 
 const BLOCK_REASON = {
   road: "도로 위에는 놓을 수 없습니다",
@@ -305,6 +310,71 @@ function refreshHud() {
   metricDecorations.textContent = `장식 ${state.decorations.length}`;
   undoBtn.disabled = !canUndo();
   renderSaveList();
+  renderOwned();
+  syncOffer();
+}
+
+function renderOwned() {
+  const list = document.getElementById("ownedList");
+  if (!list) {
+    return;
+  }
+  list.innerHTML = "";
+  if (state.ownedKinds.length === 0) {
+    const empty = document.createElement("li");
+    empty.textContent = "아직 없음";
+    list.append(empty);
+    return;
+  }
+  const placement = getPlacement();
+  for (const kind of state.ownedKinds) {
+    const spec = getDecorationSpec(kind);
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn";
+    button.dataset.kind = kind;
+    button.textContent = spec?.label ?? kind;
+    if (decorate.tool === "place" && placement?.kind === kind) {
+      button.classList.add("is-active");
+    }
+    button.addEventListener("click", () => selectPlace(kind));
+    item.append(button);
+    list.append(item);
+  }
+}
+
+function syncOffer() {
+  const modal = document.getElementById("offerModal");
+  const box = document.getElementById("offerChoices");
+  if (!modal || !box) {
+    return;
+  }
+  if (state.offeredAtStroke === state.roadStrokes) {
+    modal.hidden = true;
+    return;
+  }
+  const choices = offerChoices(state.roadStrokes, state.ownedKinds);
+  if (choices.length === 0) {
+    modal.hidden = true;
+    return;
+  }
+  box.innerHTML = "";
+  for (const spec of choices) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn btn--primary";
+    button.textContent = spec.label;
+    button.addEventListener("click", () => {
+      pushHistory();
+      acceptOffer(spec.kind);
+      setStatus(`${spec.label} 보유`, "ok");
+      showToast(`${spec.label} 보유`, "ok");
+      refreshHud();
+    });
+    box.append(button);
+  }
+  modal.hidden = false;
 }
 
 function maybeAdvanceStage() {
@@ -509,6 +579,27 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.arc(-r * 0.32, -r * 0.02, r * 0.16, 0, Math.PI * 2);
     ctx.arc(r * 0.28, r * 0.08, r * 0.12, 0, Math.PI * 2);
     ctx.fill();
+  } else if (deco.kind === "plaza" || deco.kind === "lake") {
+    ctx.fillStyle = spec.color;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = spec.accent;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.45, r * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (deco.kind === "bench") {
+    ctx.fillStyle = spec.wood;
+    ctx.fillRect(-r * 0.7, r * 0.05, r * 1.4, r * 0.18);
+    ctx.fillStyle = spec.color;
+    ctx.fillRect(-r * 0.55, -r * 0.35, r * 1.1, r * 0.16);
+  } else if (deco.kind === "statue") {
+    ctx.fillStyle = spec.accent;
+    ctx.fillRect(-r * 0.16, -r * 0.1, r * 0.32, r * 0.7);
+    ctx.fillStyle = spec.color;
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.35, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
   } else if (deco.kind === "fountain") {
     ctx.fillStyle = spec.stone;
     ctx.beginPath();
@@ -540,9 +631,9 @@ function drawOneDecoration(deco, alpha, invalid) {
   ctx.restore();
 }
 
-function drawPlacedDecorations(kind) {
+function drawPlacedDecorations(...kinds) {
   for (const deco of state.decorations) {
-    if (deco.kind !== kind || deco.id === decorate.movingId) {
+    if (!kinds.includes(deco.kind) || deco.id === decorate.movingId) {
       continue;
     }
     drawOneDecoration(deco, 1, false);
@@ -585,11 +676,45 @@ function drawIntersections() {
   }
 }
 
-function draw() {
+function drawActors() {
+  for (const car of life.cars) {
+    const road = state.roads.find((item) => item.id === car.roadId);
+    if (!road) {
+      continue;
+    }
+    const point = worldToScreen(carPoint(road, car), camera);
+    ctx.save();
+    ctx.translate(point.x, point.y);
+    ctx.fillStyle = car.color;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, Math.max(3.5, 5.5 * camera.zoom * 0.35), Math.max(2.2, 3.2 * camera.zoom * 0.35), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  for (const person of life.people) {
+    const building = state.buildings.find((item) => item.id === person.buildingId);
+    if (!building) {
+      continue;
+    }
+    const point = worldToScreen(personPoint(building, person), camera);
+    ctx.save();
+    ctx.translate(point.x, point.y);
+    ctx.fillStyle = person.color;
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(2.4, 3 * camera.zoom * 0.4), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function draw(now = 0) {
+  const dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1000) : 0;
+  lastFrame = now || lastFrame;
+  stepLife(life, state.roads, state.buildings, dt);
   resizeCanvasToDisplaySize();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   drawGrid();
-  drawPlacedDecorations("park");
+  drawPlacedDecorations("park", "plaza", "lake");
   drawBuildings();
   drawTrees();
 
@@ -614,8 +739,8 @@ function draw() {
     }
   }
 
-  drawPlacedDecorations("tree");
-  drawPlacedDecorations("fountain");
+  drawPlacedDecorations("tree", "fountain", "bench", "statue");
+  drawActors();
   drawDecorationGhost();
   drawIntersections();
   requestAnimationFrame(draw);

@@ -1,3 +1,4 @@
+import { UNLOCKABLES } from "./collect.js";
 import { distance, pointToSegmentDistance } from "./geometry.js";
 import { nextId, state } from "./state.js";
 
@@ -12,7 +13,15 @@ export const DECORATIONS = [
 let draft = null;
 
 export function getDecorationSpec(kind) {
-  return DECORATIONS.find((spec) => spec.kind === kind) ?? null;
+  return (
+    DECORATIONS.find((spec) => spec.kind === kind) ??
+    UNLOCKABLES.find((spec) => spec.kind === kind) ??
+    null
+  );
+}
+
+function isLocked(kind) {
+  return UNLOCKABLES.some((spec) => spec.kind === kind) && !state.ownedKinds.includes(kind);
 }
 
 export function beginPlacement(kind) {
@@ -20,6 +29,10 @@ export function beginPlacement(kind) {
   if (!spec) {
     draft = null;
     return { ok: false, reason: "unknown_kind" };
+  }
+  if (isLocked(kind)) {
+    draft = null;
+    return { ok: false, reason: "locked" };
   }
   draft = { kind: spec.kind };
   return { ok: true, kind: spec.kind };
