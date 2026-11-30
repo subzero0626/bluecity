@@ -45,7 +45,6 @@ const metricRoads = document.getElementById("metricRoads");
 const metricBuildings = document.getElementById("metricBuildings");
 const metricIntersections = document.getElementById("metricIntersections");
 const metricGoal = document.getElementById("metricGoal");
-const metricSegments = document.getElementById("metricSegments");
 const stageLabelEl = document.getElementById("stageLabel");
 const barRoads = document.getElementById("barRoads");
 const barBuildings = document.getElementById("barBuildings");
@@ -169,7 +168,7 @@ function setModeUI(mode) {
   if (mode === "draw") {
     modeChipEl.textContent = "도로 드래그 중";
     modeChipEl.className = "chip chip--mode is-draw";
-    modeHintEl.textContent = "드래그를 놓으면 도로가 확정됩니다. (스냅 15° · 최소길이 12)";
+    modeHintEl.textContent = "드래그를 놓으면 도로가 됩니다.";
   } else if (mode === "pan") {
     modeChipEl.textContent = "카메라 이동";
     modeChipEl.className = "chip chip--mode is-pan";
@@ -262,8 +261,6 @@ function refreshHud() {
   metricBuildings.textContent = `${progress.buildings} / ${progress.goals.buildings}`;
   metricIntersections.textContent = `${progress.intersections} / ${progress.goals.intersections}`;
   stageLabelEl.textContent = progress.stageLabel;
-  metricSegments.textContent = `세그먼트 ${progress.segments} · 화면에 남은 도로 ${progress.roads}`;
-
   fillProgressBar(
     barRoads,
     metricRoads.closest(".progress-row"),
@@ -293,7 +290,7 @@ function refreshHud() {
     metricGoal.textContent = `단계 완료 · 다음: ${progress.nextStage.label}`;
     metricGoal.className = "goal-line is-complete";
   } else {
-    metricGoal.textContent = `목표 진행 ${progress.goalDone}/${progress.goalTotal} · 스냅 ${ROAD_RULES.snapDeg}° / 최소길이 ${ROAD_RULES.minLength}`;
+    metricGoal.textContent = `목표 진행 ${progress.goalDone}/${progress.goalTotal}`;
     metricGoal.className = "goal-line";
   }
 
@@ -1188,7 +1185,7 @@ function draw(now = 0) {
   }
 
   if (decorate.tool === "erase" && input.hoverWorld) {
-    const hovered = roadAt(input.hoverWorld);
+    const hovered = roadAt(input.hoverWorld, roadPickReach());
     if (hovered) {
       drawRoadPath([hovered.start, hovered.end], "#c44747", true);
     }
@@ -1243,6 +1240,7 @@ function syncDecorateButtons() {
 }
 
 function resetDecorateTool(announce) {
+  const leavingErase = decorate.tool === "erase";
   const active = decorate.tool !== "road" || getPlacement() != null;
   cancelPlacement();
   decorate.tool = "road";
@@ -1253,8 +1251,13 @@ function resetDecorateTool(announce) {
   setModeUI("idle");
   canvas.style.cursor = "crosshair";
   if (announce && active) {
-    setStatus("배치를 취소했습니다.", "info");
-    showToast("배치 취소", "info");
+    if (leavingErase) {
+      setStatus("도로 그리기로 돌아갔습니다.", "info");
+      showToast("도로 그리기", "info");
+    } else {
+      setStatus("배치를 취소했습니다.", "info");
+      showToast("배치 취소", "info");
+    }
   }
 }
 
@@ -1298,6 +1301,10 @@ function selectDeleteTool() {
 }
 
 function selectEraseTool() {
+  if (decorate.tool === "erase") {
+    resetDecorateTool(true);
+    return;
+  }
   cancelPlacement();
   decorate.tool = "erase";
   decorate.movingId = null;
@@ -1308,8 +1315,12 @@ function selectEraseTool() {
   setStatus("지울 도로 구간을 클릭하세요.", "info");
 }
 
+function roadPickReach() {
+  return roadLineWidth(camera.zoom) / camera.zoom + 6;
+}
+
 function eraseAt(world) {
-  const hit = roadAt(world);
+  const hit = roadAt(world, roadPickReach());
   if (!hit) {
     setStatus("지울 도로가 없습니다.", "info");
     showToast("도로가 없는 곳입니다", "info");
@@ -1563,9 +1574,9 @@ window.addEventListener("mouseup", (event) => {
       setStatus(msg, "info");
       showToast("기존 길에 이어 그리세요", "info");
     } else {
-      const msg = `도로 길이가 너무 짧습니다. (최소 ${ROAD_RULES.minLength}, 스냅 ${ROAD_RULES.snapDeg}°)`;
+      const msg = "도로가 너무 짧아 생기지 않았습니다.";
       setStatus(msg, "err");
-      showToast("도로 생성 실패 · 너무 짧음", "err");
+      showToast("도로가 너무 짧습니다", "err");
     }
   } else if (result.buildingsAdded > 0) {
     const msg = `도로 생성 · 건물 ${result.buildingsAdded}개 자동 배치`;
@@ -1590,7 +1601,7 @@ canvas.addEventListener(
     event.preventDefault();
     const before = screenToWorld(getScreenPoint(event), camera);
     const delta = Math.sign(event.deltaY);
-    const nextZoom = Math.max(0.5, Math.min(4, camera.zoom * (delta > 0 ? 0.92 : 1.08)));
+    const nextZoom = Math.max(0.5, Math.min(8, camera.zoom * (delta > 0 ? 0.92 : 1.08)));
     camera.zoom = nextZoom;
     const after = worldToScreen(before, camera);
     const pointer = getScreenPoint(event);
@@ -1667,7 +1678,7 @@ hudToggleBtn.addEventListener("click", () => {
 });
 
 setModeUI("idle");
-setStatus(`준비 완료 · 스냅 ${ROAD_RULES.snapDeg}° / 최소길이 ${ROAD_RULES.minLength}`, "info");
+setStatus("도로를 드래그해 도시를 만들어 보세요. 휠로 더 가까이 볼 수 있습니다.", "info");
 refreshHud();
 loadTextures().then(() => {
   draw();

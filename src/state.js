@@ -16,7 +16,7 @@ export const state = {
   decorations: [],
   ownedKinds: [],
   offeredAtStroke: 0,
-  // Lifetime drag count for offers. The HUD road number counts strokes still on screen.
+  // Lifetime drag count for offers. The HUD road number is the pieces still on screen.
   roadStrokes: 0,
   goalStage: 0,
 };
@@ -209,23 +209,10 @@ export function loadState(slotId = null) {
   return { ok: true, name: entry.name, id: entry.id };
 }
 
-function visibleRoadCount() {
-  const strokeIds = new Set();
-  let untagged = 0;
-  for (const road of state.roads) {
-    if (road.strokeId == null) {
-      untagged += 1;
-    } else {
-      strokeIds.add(road.strokeId);
-    }
-  }
-  return strokeIds.size + untagged;
-}
-
 export function getProgress() {
   const stageIndex = Math.min(state.goalStage, GOAL_STAGES.length - 1);
   const goals = GOAL_STAGES[stageIndex];
-  const roads = visibleRoadCount();
+  const roads = state.roads.length;
   const buildings = state.buildings.length;
   const intersections = state.intersections.length;
 

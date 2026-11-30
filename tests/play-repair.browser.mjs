@@ -24,13 +24,13 @@ async function drag(x1, y1, x2, y2) {
   await sleep(220);
 }
 
-function segments() {
-  return page.$eval("#metricSegments", (node) => node.textContent);
+function roads() {
+  return page.$eval("#metricRoads", (node) => node.textContent);
 }
 
 await drag(520, 220, 1120, 720);
-const diagonal = await segments();
-assert.match(diagonal, /세그먼트 1 /, diagonal);
+const diagonal = await roads();
+assert.match(diagonal, /^1 \/ 5$/, diagonal);
 await sleep(700);
 await page.screenshot({ path: "/opt/cursor/artifacts/play-repair-diagonal.png" });
 
@@ -43,12 +43,12 @@ await page.mouse.move(1040, 280, { steps: 16 });
 await page.mouse.move(1040, 760, { steps: 16 });
 await page.mouse.up({ button: "left" });
 await sleep(220);
-const corner = await segments();
-assert.match(corner, /세그먼트 2 /, corner);
+const corner = await roads();
+assert.match(corner, /^2 \/ 5$/, corner);
 
 await drag(760, 180, 760, 820);
-const crossed = await segments();
-assert.match(crossed, /세그먼트 [3-9]/, crossed);
+const crossed = await roads();
+assert.match(crossed, /^[3-9] \/ 5$/, crossed);
 await page.screenshot({ path: "/opt/cursor/artifacts/play-repair-crossing.png" });
 
 const marks = await page.evaluate(() => {

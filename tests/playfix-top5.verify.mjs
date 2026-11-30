@@ -82,9 +82,8 @@ check("4) progress metrics expose goals", () => {
   addRoad({ x: 0, y: 0 }, { x: 80, y: 0 });
   addRoad({ x: 20, y: -40 }, { x: 20, y: 40 });
   const progress = getProgress();
-  // Crossing splits segments, but road metric stays at drag stroke count.
-  assert.equal(progress.roads, 2);
-  assert.ok(progress.segments >= 2);
+  assert.equal(progress.roads, progress.segments);
+  assert.ok(progress.roads > 2, "a crossing leaves more than one piece on screen");
   assert.equal(progress.goalTotal, 17);
   assert.equal(
     progress.goalDone,
@@ -101,9 +100,8 @@ check("4) progress metrics expose goals", () => {
 
 check("5) HUD documents snap/rules and metrics", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /각도 스냅/);
-  assert.match(html, /15°/);
-  assert.match(html, /최소 도로 길이/);
+  assert.match(html, /휠로 도시를 더 가까이/);
+  assert.doesNotMatch(html, /세그먼트|각도 스냅|최소 도로 길이/);
   assert.match(html, /metricRoads/);
   assert.match(html, /metricBuildings/);
   assert.match(html, /metricIntersections/);
@@ -183,8 +181,8 @@ check("9) Top5: next stage, labels, saves, stroke count", () => {
   clearAll();
   addRoad({ x: 0, y: 0 }, { x: 100, y: 0 });
   addRoad({ x: 40, y: -50 }, { x: 40, y: 50 });
-  assert.equal(getProgress().roads, 2);
-  assert.ok(getProgress().segments > 2, "crossing should create more segments than strokes");
+  assert.equal(getProgress().roads, state.roads.length);
+  assert.ok(getProgress().roads > 2, "crossing should leave more than two pieces");
 
   for (let n = 3; n <= 5; n += 1) {
     state.roads.push({
