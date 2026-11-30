@@ -1,5 +1,7 @@
+import { bridgeFootprints } from "./bridge-visual.js";
 import { UNLOCKABLES } from "./collect.js";
 import { distance, pointToSegmentDistance } from "./geometry.js";
+import { boxesOverlap, buildingBox, findBuildingCenter } from "./placement.js";
 import { nextId, state } from "./state.js";
 
 const ROAD_HALF_WIDTH = 6;
@@ -73,6 +75,75 @@ function footprintHitsDecoration(center, radius, ignoreId) {
   });
 }
 
+const BRIDGE_ZOOMS = [1, 1.8];
+
+function nearestRoadTangent(point) {
+  let best = { x: 1, y: 0 };
+  let bestDist = Infinity;
+  for (const road of state.roads) {
+    const dist = pointToSegmentDistance(point, road.start, road.end);
+    if (dist < bestDist) {
+      bestDist = dist;
+      const len = Math.hypot(road.end.x - road.start.x, road.end.y - road.start.y) || 1;
+      best = {
+        x: (road.end.x - road.start.x) / len,
+        y: (road.end.y - road.start.y) / len,
+      };
+    }
+  }
+  return best;
+}
+
+function bridgeForbidden(center, spec) {
+  return BRIDGE_ZOOMS.map((zoom) => ({
+    zoom,
+    boxes: bridgeFootprints(center, spec, state.roads, zoom),
+  }));
+}
+
+function buildingHitsBridge(building, forbidden) {
+  return forbidden.some((ban) => {
+    const box = buildingBox(building.center, building.w, building.h, ban.zoom);
+    return ban.boxes.some((foot) => boxesOverlap(box, foot, 2));
+  });
+}
+
+function planBridgeClearance(center, spec) {
+  const forbidden = bridgeForbidden(center, spec);
+  const moving = state.buildings.filter((building) => buildingHitsBridge(building, forbidden));
+  const placed = state.buildings.filter((building) => !moving.includes(building));
+  const plan = [];
+  for (const building of moving) {
+    const next = findBuildingCenter(
+      building.center,
+      nearestRoadTangent(building.center),
+      { w: building.w, h: building.h },
+      state.roads,
+      placed,
+      1,
+      1.8,
+      forbidden
+    );
+    if (!next) {
+      return null;
+    }
+    plan.push({ building, next });
+    placed.push({ ...building, center: next });
+  }
+  return plan;
+}
+
+function applyBridgeClearance(center, spec) {
+  const plan = planBridgeClearance(center, spec);
+  if (!plan) {
+    return false;
+  }
+  for (const step of plan) {
+    step.building.center = step.next;
+  }
+  return true;
+}
+
 export function placementBlockReason(kind, center, ignoreId = null) {
   const spec = getDecorationSpec(kind);
   if (!spec) {
@@ -81,10 +152,20 @@ export function placementBlockReason(kind, center, ignoreId = null) {
   if (!center || !Number.isFinite(center.x) || !Number.isFinite(center.y)) {
     return "invalid_point";
   }
-  if (footprintHitsRoad(center, spec.radius)) {
+  if (spec.kind === "bridge") {
+    const crosses = state.roads.some(
+      (road) => pointToSegmentDistance(center, road.start, road.end) <= 8
+    );
+    if (!crosses) {
+      return "needs_road";
+    }
+    if (!planBridgeClearance(center, spec)) {
+      return "building";
+    }
+  } else if (footprintHitsRoad(center, spec.radius)) {
     return "road";
   }
-  if (footprintHitsBuilding(center, spec.radius)) {
+  if (spec.kind !== "bridge" && footprintHitsBuilding(center, spec.radius)) {
     return "building";
   }
   if (footprintHitsDecoration(center, spec.radius, ignoreId)) {
@@ -102,6 +183,9 @@ export function commitPlacement(center) {
     return { ok: false, reason };
   }
   const spec = getDecorationSpec(draft.kind);
+  if (spec.kind === "bridge" && !applyBridgeClearance(center, spec)) {
+    return { ok: false, reason: "building" };
+  }
   const decoration = {
     id: nextId("deco"),
     kind: spec.kind,
@@ -121,6 +205,10 @@ export function moveDecoration(id, center) {
   const reason = placementBlockReason(decoration.kind, center, id);
   if (reason) {
     return { ok: false, reason };
+  }
+  const spec = getDecorationSpec(decoration.kind);
+  if (spec?.kind === "bridge" && !applyBridgeClearance(center, spec)) {
+    return { ok: false, reason: "building" };
   }
   decoration.center = { x: center.x, y: center.y };
   return { ok: true, decoration };

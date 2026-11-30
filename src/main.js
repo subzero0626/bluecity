@@ -1,5 +1,6 @@
-import { commitRoadDrag, eraseRoad, ROAD_RULES, roadAt } from "./city.js";
-import { acceptOffer, offerChoices } from "./collect.js";
+import { bridgeFootprints, bridgeLocal, paintBridge } from "./bridge-visual.js";
+import { commitRoadDrag, eraseRoad, previewRoadPoints, ROAD_RULES, roadAt } from "./city.js";
+import { acceptOffer, dismissOffer, offerChoices } from "./collect.js";
 import {
   beginPlacement,
   cancelPlacement,
@@ -12,16 +13,10 @@ import {
   placementBlockReason,
 } from "./decorations.js";
 import { screenToWorld, worldToScreen } from "./geometry.js";
-import { carPoint, createLife, personPoint, stepLife } from "./life.js";
+import { createLife, driveSpan, stepLife } from "./life.js";
 import { centerDashes, crosswalksFor, insetFor, MARKINGS } from "./markings.js";
-import { layoutTrees } from "./placement.js";
-import {
-  createRoadDrag,
-  finalizeDragPoints,
-  previewJunctions,
-  roadLineWidth,
-  updateRoadDrag,
-} from "./road-drag.js";
+import { boxesOverlap, layoutTrees, treeBox } from "./placement.js";
+import { createRoadDrag, roadLineWidth, updateRoadDrag } from "./road-drag.js";
 import {
   advanceGoalStage,
   canUndo,
@@ -50,13 +45,13 @@ const metricRoads = document.getElementById("metricRoads");
 const metricBuildings = document.getElementById("metricBuildings");
 const metricIntersections = document.getElementById("metricIntersections");
 const metricGoal = document.getElementById("metricGoal");
-const metricSegments = document.getElementById("metricSegments");
 const stageLabelEl = document.getElementById("stageLabel");
 const barRoads = document.getElementById("barRoads");
 const barBuildings = document.getElementById("barBuildings");
 const barIntersections = document.getElementById("barIntersections");
 const modeChipEl = document.getElementById("modeChip");
 const modeHintEl = document.getElementById("modeHint");
+const panelHintEl = document.getElementById("panelHint");
 const hudEl = document.querySelector(".hud.panel");
 const hudToggleBtn = document.getElementById("hudToggleBtn");
 const placeTreeBtn = document.getElementById("placeTreeBtn");
@@ -76,6 +71,7 @@ const camera = {
 
 const input = {
   drawingRoad: false,
+  pressing: false,
   panning: false,
   drag: null,
   panStartScreen: null,
@@ -97,6 +93,7 @@ const BLOCK_REASON = {
   road: "도로 위에는 놓을 수 없습니다",
   building: "건물과 겹칩니다",
   overlap: "다른 장식과 겹칩니다",
+  needs_road: "도로를 가로질러 놓으세요",
   unknown_kind: "없는 장식입니다",
   invalid_point: "놓을 수 없는 위치입니다",
   no_draft: "배치할 장식을 먼저 고르세요",
@@ -105,11 +102,8 @@ const BLOCK_REASON = {
 
 const BUILDING_FLASH_MS = 1200;
 const STYLE = getComputedStyle(document.documentElement);
-const COLOR_GRID = STYLE.getPropertyValue("--world-grid").trim() || "#243049";
 const COLOR_ROAD = STYLE.getPropertyValue("--road").trim() || "#9aa8bd";
 const COLOR_ROAD_PREVIEW = STYLE.getPropertyValue("--road-preview").trim() || "#2d6bff";
-const COLOR_INTERSECTION = STYLE.getPropertyValue("--intersection").trim() || "#f2cc60";
-
 const textures = {
   groundTop: null,
   groundLeft: null,
@@ -119,12 +113,6 @@ const textures = {
   office: null,
   park: null,
   road: null,
-};
-
-const TEXTURE_BY_TYPE = {
-  house: "house",
-  shop: "market",
-  tower: "office",
 };
 
 function loadTextures() {
@@ -177,36 +165,39 @@ function setSaveStatus(message, isError = false) {
 }
 
 function setModeUI(mode) {
-  // idle | draw | pan
+  let hint = "드래그로 길을 긋습니다. 휠로 더 가까이 보고, 우클릭으로 카메라를 옮깁니다.";
   if (mode === "draw") {
     modeChipEl.textContent = "도로 드래그 중";
     modeChipEl.className = "chip chip--mode is-draw";
-    modeHintEl.textContent = "드래그를 놓으면 도로가 확정됩니다. (스냅 15° · 최소길이 12)";
+    hint = "드래그를 놓으면 도로가 됩니다.";
   } else if (mode === "pan") {
     modeChipEl.textContent = "카메라 이동";
     modeChipEl.className = "chip chip--mode is-pan";
-    modeHintEl.textContent = "우클릭 드래그로 카메라를 이동합니다.";
+    hint = "끄는 쪽으로 카메라가 따라갑니다.";
   } else if (mode === "place") {
     const spec = getDecorationSpec(getPlacement()?.kind);
     modeChipEl.textContent = `${spec?.label ?? "장식"} 배치`;
     modeChipEl.className = "chip chip--mode is-draw";
-    modeHintEl.textContent = "클릭한 빈 곳에 놓습니다. 배치 취소 또는 Esc로 도로 그리기로 돌아갑니다.";
+    hint = `${spec?.label ?? "장식"}을 놓을 빈 곳을 클릭하세요. 드래그하면 도로를 그립니다.`;
   } else if (mode === "move") {
     modeChipEl.textContent = "장식 이동";
     modeChipEl.className = "chip chip--mode is-pan";
-    modeHintEl.textContent = "장식을 끌어 빈 곳에 놓습니다. Esc로 취소합니다.";
+    hint = "장식을 끌어 빈 곳에 놓습니다. Esc로 취소합니다.";
   } else if (mode === "delete") {
     modeChipEl.textContent = "장식 삭제";
     modeChipEl.className = "chip chip--mode is-pan";
-    modeHintEl.textContent = "지울 장식을 클릭합니다. Esc로 도로 그리기로 돌아갑니다.";
+    hint = "지울 장식을 클릭합니다. Esc로 도로 그리기로 돌아갑니다.";
   } else if (mode === "erase") {
     modeChipEl.textContent = "도로 지우기";
     modeChipEl.className = "chip chip--mode is-pan";
-    modeHintEl.textContent = "지울 도로 구간을 클릭합니다. Esc로 도로 그리기로 돌아가 다시 그립니다.";
+    hint = "지울 길을 클릭하세요. 드래그하면 도로를 다시 그립니다.";
   } else {
     modeChipEl.textContent = "도로 그리기";
     modeChipEl.className = "chip chip--mode";
-    modeHintEl.textContent = "좌클릭 드래그: 도로 · 우클릭: 카메라 · 휠: 줌 · 꾸미기: 나무·공원·분수";
+  }
+  modeHintEl.textContent = hint;
+  if (panelHintEl) {
+    panelHintEl.textContent = hint;
   }
 }
 
@@ -274,8 +265,6 @@ function refreshHud() {
   metricBuildings.textContent = `${progress.buildings} / ${progress.goals.buildings}`;
   metricIntersections.textContent = `${progress.intersections} / ${progress.goals.intersections}`;
   stageLabelEl.textContent = progress.stageLabel;
-  metricSegments.textContent = `세그먼트 ${progress.segments} · 도로 수치는 드래그 ${progress.roads}회 기준`;
-
   fillProgressBar(
     barRoads,
     metricRoads.closest(".progress-row"),
@@ -298,10 +287,6 @@ function refreshHud() {
     progress.intersectionGoalMet
   );
 
-  const doneCount =
-    Number(progress.roadGoalMet) +
-    Number(progress.buildingGoalMet) +
-    Number(progress.intersectionGoalMet);
   if (progress.stageComplete && progress.isFinalStage) {
     metricGoal.textContent = "최종 목표 달성! 대도시 골격 완성";
     metricGoal.className = "goal-line is-complete";
@@ -309,7 +294,7 @@ function refreshHud() {
     metricGoal.textContent = `단계 완료 · 다음: ${progress.nextStage.label}`;
     metricGoal.className = "goal-line is-complete";
   } else {
-    metricGoal.textContent = `목표 진행 ${doneCount}/3 · 스냅 ${ROAD_RULES.snapDeg}° / 최소길이 ${ROAD_RULES.minLength}`;
+    metricGoal.textContent = `목표 진행 ${progress.goalDone}/${progress.goalTotal}`;
     metricGoal.className = "goal-line";
   }
 
@@ -350,6 +335,27 @@ function renderOwned() {
   }
 }
 
+function paintOfferIcon(canvas, spec) {
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.translate(canvas.width / 2, canvas.height / 2 + 6);
+  if (spec.kind === "bridge") {
+    const layout = bridgeLocal(spec, 1, 0);
+    const fit = Math.min(36 / (layout.towerTop + layout.towerW), 38 / layout.halfSpan);
+    ctx.scale(fit, fit);
+    ctx.translate(0, layout.towerTop * 0.35);
+    paintBridge(ctx, layout, spec);
+  } else {
+    const r = 12;
+    ctx.fillStyle = spec.color || "#c4b8a5";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function syncOffer() {
   const modal = document.getElementById("offerModal");
   const box = document.getElementById("offerChoices");
@@ -370,7 +376,14 @@ function syncOffer() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "btn btn--primary";
-    button.textContent = spec.label;
+    const icon = document.createElement("canvas");
+    icon.className = "offer-icon";
+    icon.width = 84;
+    icon.height = 48;
+    paintOfferIcon(icon, spec);
+    const label = document.createElement("span");
+    label.textContent = spec.label;
+    button.append(icon, label);
     button.addEventListener("click", () => {
       pushHistory();
       acceptOffer(spec.kind);
@@ -381,6 +394,38 @@ function syncOffer() {
     box.append(button);
   }
   modal.hidden = false;
+  placeOfferCard();
+}
+
+function latestStrokeTip() {
+  const roads = state.roads.filter((road) => road.strokeId === state.roadStrokes);
+  const marked = roads.find((road) => road.strokeTip);
+  if (marked) {
+    return marked.strokeTip;
+  }
+  const last = roads[roads.length - 1];
+  return last ? last.end : null;
+}
+
+function placeOfferCard() {
+  const modal = document.getElementById("offerModal");
+  if (!modal || modal.hidden) {
+    return;
+  }
+  const tip = latestStrokeTip();
+  const screen = tip ? worldToScreen(tip, camera) : { x: canvas.width, y: canvas.height };
+  const rect = canvas.getBoundingClientRect();
+  const sx = rect.left + (screen.x / canvas.width) * rect.width;
+  const sy = rect.top + (screen.y / canvas.height) * rect.height;
+  const endOnRight = sx >= window.innerWidth / 2;
+  const endOnBottom = sy >= window.innerHeight / 2;
+  const margin = 16;
+  const hudRect = hudEl && !hudEl.classList.contains("is-collapsed") ? hudEl.getBoundingClientRect() : null;
+  const left = hudRect ? Math.round(hudRect.right + 12) : margin;
+  modal.style.top = endOnBottom ? "72px" : "auto";
+  modal.style.bottom = endOnBottom ? "auto" : `${margin}px`;
+  modal.style.left = endOnRight ? `${left}px` : "auto";
+  modal.style.right = endOnRight ? "auto" : `${margin}px`;
 }
 
 function maybeAdvanceStage() {
@@ -409,37 +454,88 @@ function resizeCanvasToDisplaySize() {
   }
 }
 
-function drawGrid() {
-  ctx.strokeStyle = COLOR_GRID;
-  ctx.lineWidth = 1;
+const BOARD_REACH = 600;
 
-  for (let x = -600; x <= 600; x += 30) {
-    const a = worldToScreen({ x, y: -600 }, camera);
-    const b = worldToScreen({ x, y: 600 }, camera);
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
-  }
-
-  for (let y = -600; y <= 600; y += 30) {
-    const a = worldToScreen({ x: -600, y }, camera);
-    const b = worldToScreen({ x: 600, y }, camera);
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
-  }
+function outsideBoard(world) {
+  return !world || Math.abs(world.x) > BOARD_REACH || Math.abs(world.y) > BOARD_REACH;
 }
 
-function fillPatternOrColor(img, fallback) {
-  if (img) {
-    const pattern = ctx.createPattern(img, "repeat");
-    if (pattern) {
-      return pattern;
+const GROUND = {
+  top: "#7d9a62",
+  alt: "#719158",
+  edge: "#62824c",
+  edgeDark: "#567444",
+};
+
+function drawGround() {
+  ctx.fillStyle = GROUND.top;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const corners = [
+    { x: 0, y: 0 },
+    { x: canvas.width, y: 0 },
+    { x: 0, y: canvas.height },
+    { x: canvas.width, y: canvas.height },
+  ].map((point) => screenToWorld(point, camera));
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const point of corners) {
+    minX = Math.min(minX, point.x);
+    maxX = Math.max(maxX, point.x);
+    minY = Math.min(minY, point.y);
+    maxY = Math.max(maxY, point.y);
+  }
+  const step = 42;
+  const x0 = Math.floor((minX - step) / step) * step;
+  const x1 = Math.ceil((maxX + step) / step) * step;
+  const y0 = Math.floor((minY - step) / step) * step;
+  const y1 = Math.ceil((maxY + step) / step) * step;
+  const drop = Math.max(3, camera.zoom * 2);
+  for (let x = x0; x < x1; x += step) {
+    for (let y = y0; y < y1; y += step) {
+      const pts = [
+        worldToScreen({ x, y }, camera),
+        worldToScreen({ x: x + step, y }, camera),
+        worldToScreen({ x: x + step, y: y + step }, camera),
+        worldToScreen({ x, y: y + step }, camera),
+      ];
+      let bottom = 0;
+      for (let i = 1; i < pts.length; i += 1) {
+        if (pts[i].y > pts[bottom].y) {
+          bottom = i;
+        }
+      }
+      const left = pts[(bottom + 3) % 4];
+      const mid = pts[bottom];
+      const right = pts[(bottom + 1) % 4];
+      ctx.fillStyle = GROUND.edge;
+      ctx.beginPath();
+      ctx.moveTo(left.x, left.y);
+      ctx.lineTo(mid.x, mid.y);
+      ctx.lineTo(mid.x, mid.y + drop);
+      ctx.lineTo(left.x, left.y + drop);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = GROUND.edgeDark;
+      ctx.beginPath();
+      ctx.moveTo(mid.x, mid.y);
+      ctx.lineTo(right.x, right.y);
+      ctx.lineTo(right.x, right.y + drop);
+      ctx.lineTo(mid.x, mid.y + drop);
+      ctx.closePath();
+      ctx.fill();
+      const alt = (Math.round(x / step) + Math.round(y / step)) % 2 === 0;
+      ctx.fillStyle = alt ? GROUND.top : GROUND.alt;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i += 1) {
+        ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.closePath();
+      ctx.fill();
     }
   }
-  return fallback;
 }
 
 function shade(hex, factor) {
@@ -450,12 +546,16 @@ function shade(hex, factor) {
   return `rgb(${r},${g},${b})`;
 }
 
+function drawnRoadWidth() {
+  return Math.max(14, roadLineWidth(camera.zoom));
+}
+
 function drawRoadPath(points, color, preview) {
   if (points.length < 2) {
     return;
   }
-  ctx.strokeStyle = preview ? color : fillPatternOrColor(textures.road, color);
-  ctx.lineWidth = roadLineWidth(camera.zoom);
+  ctx.strokeStyle = preview ? color : "#5c6770";
+  ctx.lineWidth = drawnRoadWidth();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.beginPath();
@@ -470,6 +570,56 @@ function drawRoadPath(points, color, preview) {
 
 function drawRoad(start, end, color = COLOR_ROAD) {
   drawRoadPath([start, end], color, color === COLOR_ROAD_PREVIEW);
+}
+
+function sameRoadPoint(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y) < 0.8;
+}
+
+function roadChains(roads) {
+  const items = roads.map((road) => ({ road, used: false }));
+  const chains = [];
+  for (const item of items) {
+    if (item.used) {
+      continue;
+    }
+    item.used = true;
+    const chain = [{ ...item.road.start }, { ...item.road.end }];
+    let grew = true;
+    while (grew) {
+      grew = false;
+      const head = chain[0];
+      const tail = chain[chain.length - 1];
+      for (const other of items) {
+        if (
+          other.used ||
+          other.road.strokeId == null ||
+          other.road.strokeId !== item.road.strokeId
+        ) {
+          continue;
+        }
+        if (sameRoadPoint(other.road.start, tail)) {
+          chain.push({ ...other.road.end });
+          other.used = true;
+          grew = true;
+        } else if (sameRoadPoint(other.road.end, tail)) {
+          chain.push({ ...other.road.start });
+          other.used = true;
+          grew = true;
+        } else if (sameRoadPoint(other.road.end, head)) {
+          chain.unshift({ ...other.road.start });
+          other.used = true;
+          grew = true;
+        } else if (sameRoadPoint(other.road.start, head)) {
+          chain.unshift({ ...other.road.end });
+          other.used = true;
+          grew = true;
+        }
+      }
+    }
+    chains.push(chain);
+  }
+  return chains;
 }
 
 function drawMarkingSegment(start, end) {
@@ -488,7 +638,7 @@ function drawCenterLine(start, end, intersections) {
   });
   ctx.save();
   ctx.strokeStyle = MARKINGS.lane;
-  ctx.lineWidth = Math.max(2, roadLineWidth(camera.zoom) * 0.22);
+  ctx.lineWidth = Math.max(2, drawnRoadWidth() * 0.16);
   ctx.lineCap = "butt";
   for (const dash of dashes) {
     drawMarkingSegment(dash.start, dash.end);
@@ -502,7 +652,7 @@ function drawCrosswalkStripe(center, origin, tip) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy) || 1;
-  const across = roadLineWidth(camera.zoom) * 0.42;
+  const across = drawnRoadWidth() * 0.92;
   const screen = worldToScreen(center, camera);
   const px = -dy / len;
   const py = dx / len;
@@ -518,7 +668,7 @@ function drawRoadMarkings() {
   }
   ctx.save();
   ctx.strokeStyle = MARKINGS.zebra;
-  ctx.lineWidth = Math.max(2.2, roadLineWidth(camera.zoom) * 0.2);
+  ctx.lineWidth = Math.max(2.2, drawnRoadWidth() * 0.16);
   ctx.lineCap = "butt";
   for (const pack of crosswalksFor(state.intersections, state.roads)) {
     for (const center of pack.centers) {
@@ -528,60 +678,159 @@ function drawRoadMarkings() {
   ctx.restore();
 }
 
-function drawIsoBuilding(b, pulse) {
+function fillPoly(points, color) {
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i += 1) {
+    ctx.lineTo(points[i][0], points[i][1]);
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function drawGroundShadow(radiusX, radiusY, offsetY = 0) {
+  ctx.fillStyle = "rgba(8, 12, 22, 0.48)";
+  ctx.beginPath();
+  ctx.ellipse(0, offsetY, radiusX, Math.max(2.4, radiusY), 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawWalls(halfW, halfD, wall, color) {
+  fillPoly(
+    [
+      [-halfW, -wall],
+      [0, halfD - wall],
+      [0, halfD],
+      [-halfW, 0],
+    ],
+    shade(color, 0.72)
+  );
+  fillPoly(
+    [
+      [halfW, -wall],
+      [0, halfD - wall],
+      [0, halfD],
+      [halfW, 0],
+    ],
+    shade(color, 0.9)
+  );
+}
+
+function drawHouse(b, pulse) {
   const scale = camera.zoom * pulse;
-  const halfW = b.w * 0.55 * scale;
-  const halfD = b.h * 0.45 * scale;
-  const height = Math.max(b.w, b.h) * 0.9 * scale;
-  const textureKey = TEXTURE_BY_TYPE[b.type] || "house";
-  const topFill = fillPatternOrColor(textures[textureKey], b.color);
-  const leftFill = shade(b.color, 0.78);
-  const rightFill = shade(b.color, 0.92);
+  const halfW = b.w * 0.5 * scale;
+  const halfD = b.h * 0.4 * scale;
+  const wall = Math.min(b.w, b.h) * 0.46 * scale;
+  const roof = wall * 1.25;
+  const overhang = 1.32;
+  drawGroundShadow(halfW * 1.05, Math.max(2.6, halfD * 0.28), halfD * 0.72);
+  drawWalls(halfW, halfD, wall, b.color);
 
-  ctx.beginPath();
-  ctx.moveTo(0, -halfD - height);
-  ctx.lineTo(halfW, -height);
-  ctx.lineTo(0, halfD - height);
-  ctx.lineTo(-halfW, -height);
-  ctx.closePath();
-  ctx.fillStyle = topFill;
-  ctx.fill();
+  const eL = [-halfW * overhang, -wall];
+  const eR = [halfW * overhang, -wall];
+  const eF = [0, halfD * overhang - wall];
+  const eB = [0, -halfD * overhang - wall];
+  const peak = [0, -wall - roof];
+  fillPoly([eB, eL, peak], shade(b.color, 0.52));
+  fillPoly([eB, peak, eR], shade(b.color, 0.68));
+  fillPoly([eF, peak, eL], shade(b.color, 0.52));
+  fillPoly([eF, eR, peak], shade(b.color, 0.68));
 
-  ctx.beginPath();
-  ctx.moveTo(-halfW, -height);
-  ctx.lineTo(0, halfD - height);
-  ctx.lineTo(0, halfD);
-  ctx.lineTo(-halfW, 0);
-  ctx.closePath();
-  ctx.fillStyle = leftFill;
-  ctx.fill();
+  ctx.fillStyle = "#a68462";
+  ctx.fillRect(halfW * 0.22, peak[1] + roof * 0.18, Math.max(2.2, halfW * 0.16), roof * 0.42);
+}
 
-  ctx.beginPath();
-  ctx.moveTo(halfW, -height);
-  ctx.lineTo(0, halfD - height);
-  ctx.lineTo(0, halfD);
-  ctx.lineTo(halfW, 0);
-  ctx.closePath();
-  ctx.fillStyle = rightFill;
-  ctx.fill();
+function drawShop(b, pulse) {
+  const scale = camera.zoom * pulse;
+  const halfW = b.w * 0.58 * scale;
+  const halfD = b.h * 0.46 * scale;
+  const wall = Math.min(b.w, b.h) * 0.34 * scale;
+  const rise = wall * 1.15;
+  const overhang = 1.24;
+  drawGroundShadow(halfW * 1.05, Math.max(2.6, halfD * 0.28), halfD * 0.55);
+  drawWalls(halfW, halfD, wall, b.color);
+
+  const eF = [0, halfD * overhang - wall + rise * 0.08];
+  const eR = [halfW * overhang, -wall - rise * 0.35];
+  const eB = [0, -halfD * overhang - wall - rise];
+  const eL = [-halfW * overhang, -wall - rise * 0.35];
+  fillPoly([eL, eB, eF], shade(b.color, 0.58));
+  fillPoly([eR, eF, eB], shade(b.color, 0.76));
+}
+
+function drawPine(spread) {
+  drawGroundShadow(spread * 0.42, Math.max(2.4, spread * 0.1), spread * 0.5);
+  const trunkW = Math.max(1.6, spread * 0.14);
+  ctx.fillStyle = "#6b442c";
+  ctx.fillRect(-trunkW / 2, -spread * 0.08, trunkW, spread * 0.62);
+
+  const tiers = [
+    { top: -spread * 0.42, halfW: spread * 0.92, base: spread * 0.16, dark: "#245c30", light: "#3d8a46" },
+    { top: -spread * 0.86, halfW: spread * 0.66, base: -spread * 0.22, dark: "#2f7340", light: "#58a85e" },
+    { top: -spread * 1.24, halfW: spread * 0.38, base: -spread * 0.58, dark: "#3c8c4c", light: "#7ec87a" },
+  ];
+  for (const tier of tiers) {
+    fillPoly(
+      [
+        [0, tier.top],
+        [-tier.halfW, tier.base],
+        [0, tier.base + spread * 0.05],
+      ],
+      tier.dark
+    );
+    fillPoly(
+      [
+        [0, tier.top],
+        [tier.halfW, tier.base],
+        [0, tier.base + spread * 0.05],
+      ],
+      tier.light
+    );
+  }
+}
+
+function drawIsoBuilding(b, pulse) {
+  if (b.type === "tower") {
+    drawPine(Math.max(b.w, b.h) * 0.72 * camera.zoom * pulse);
+    return;
+  }
+  if (b.type === "shop") {
+    drawShop(b, pulse);
+    return;
+  }
+  drawHouse(b, pulse);
 }
 
 function drawTreeAt(center) {
-  const scale = camera.zoom;
   ctx.save();
   ctx.translate(center.x, center.y);
-  ctx.fillStyle = shade("#8b5a2b", 0.95);
-  ctx.fillRect(-1.2 * scale, 0, 2.4 * scale, 5 * scale);
-  ctx.fillStyle = fillPatternOrColor(textures.park, "#68c56a");
-  ctx.beginPath();
-  ctx.arc(0, -2 * scale, 5.5 * scale, 0, Math.PI * 2);
-  ctx.fill();
+  drawPine(Math.max(8, 7 * camera.zoom));
   ctx.restore();
 }
 
+function treeBlockedByBridge(center) {
+  const box = treeBox(center, camera.zoom);
+  return state.decorations.some((deco) => {
+    if (deco.kind !== "bridge") {
+      return false;
+    }
+    const spec = getDecorationSpec(deco.kind);
+    if (!spec) {
+      return false;
+    }
+    return bridgeFootprints(deco.center, spec, state.roads, camera.zoom).some((foot) =>
+      boxesOverlap(box, foot, 2)
+    );
+  });
+}
+
 function drawTrees() {
-  const trees = layoutTrees(state.buildings, state.roads, 1);
+  const trees = layoutTrees(state.buildings, state.roads, camera.zoom);
   for (const tree of trees) {
+    if (treeBlockedByBridge(tree.center)) {
+      continue;
+    }
     drawTreeAt(worldToScreen(tree.center, camera));
   }
 }
@@ -597,21 +846,52 @@ function drawBuildings() {
     ctx.save();
     ctx.translate(center.x, center.y);
     drawIsoBuilding(b, pulse);
-    if (flashing) {
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
-      const scale = camera.zoom * pulse;
-      const halfW = b.w * 0.55 * scale;
-      const halfD = b.h * 0.45 * scale;
-      const height = Math.max(b.w, b.h) * 0.9 * scale;
-      ctx.beginPath();
-      ctx.moveTo(0, -halfD - height);
-      ctx.lineTo(halfW, -height);
-      ctx.lineTo(0, halfD - height);
-      ctx.lineTo(-halfW, -height);
-      ctx.closePath();
-      ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawParkGround(r, spec) {
+  ctx.fillStyle = "#2f6e3a";
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.16, r * 0.95, r * 0.32, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = spec.color;
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.06, r * 0.08, r * 0.62, r * 0.2, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#b7e2a8";
+  ctx.lineWidth = Math.max(1.6, r * 0.055);
+  ctx.lineCap = "round";
+  for (const t of [-0.55, -0.28, 0.02, 0.28, 0.52]) {
+    ctx.beginPath();
+    ctx.moveTo(t * r, r * 0.2);
+    ctx.quadraticCurveTo(t * r + r * 0.08, r * 0.02, t * r + r * 0.02, -r * 0.16);
+    ctx.stroke();
+  }
+}
+
+function drawParkTrees(r) {
+  ctx.save();
+  ctx.translate(-r * 0.28, -r * 0.04);
+  drawPine(r * 0.72);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(r * 0.3, r * 0.08);
+  drawPine(r * 0.5);
+  ctx.restore();
+}
+
+function drawParkCanopy() {
+  const spec = getDecorationSpec("park");
+  const radius = spec?.radius || 16;
+  for (const deco of state.decorations) {
+    if (deco.kind !== "park" || deco.id === decorate.movingId) {
+      continue;
     }
+    const center = worldToScreen(deco.center, camera);
+    ctx.save();
+    ctx.translate(center.x, center.y);
+    drawParkTrees(radius * camera.zoom);
     ctx.restore();
   }
 }
@@ -626,21 +906,17 @@ function drawOneDecoration(deco, alpha, invalid) {
     jet: "#e7fbff",
   };
   const center = worldToScreen(deco.center, camera);
-  const r = spec.radius * camera.zoom;
+  const scaled = spec.radius * (spec.drawScale || 1) * camera.zoom;
+  const r = deco.kind === "waterfall" ? Math.max(46, scaled) : scaled;
   ctx.save();
   ctx.translate(center.x, center.y);
   ctx.globalAlpha = alpha;
 
   if (deco.kind === "park") {
-    ctx.fillStyle = fillPatternOrColor(textures.park, spec.color);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r, r * 0.52, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = spec.accent;
-    ctx.beginPath();
-    ctx.arc(-r * 0.32, -r * 0.02, r * 0.16, 0, Math.PI * 2);
-    ctx.arc(r * 0.28, r * 0.08, r * 0.12, 0, Math.PI * 2);
-    ctx.fill();
+    drawParkGround(r, spec);
+    if (alpha < 1) {
+      drawParkTrees(r);
+    }
   } else if (deco.kind === "plaza" || deco.kind === "lake") {
     ctx.fillStyle = spec.color;
     ctx.beginPath();
@@ -656,11 +932,19 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.fillStyle = spec.color;
     ctx.fillRect(-r * 0.55, -r * 0.35, r * 1.1, r * 0.16);
   } else if (deco.kind === "statue") {
-    ctx.fillStyle = spec.accent;
-    ctx.fillRect(-r * 0.16, -r * 0.1, r * 0.32, r * 0.7);
+    ctx.fillStyle = spec.accent || "#8d8a84";
+    ctx.fillRect(-r * 0.7, r * 0.22, r * 1.4, r * 0.28);
+    ctx.fillStyle = shade(spec.color, 0.78);
+    ctx.fillRect(-r * 0.22, -r * 0.42, r * 0.44, r * 0.7);
+    ctx.strokeStyle = spec.color;
+    ctx.lineWidth = Math.max(2, r * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.46, -r * 0.12);
+    ctx.lineTo(r * 0.46, -r * 0.12);
+    ctx.stroke();
     ctx.fillStyle = spec.color;
     ctx.beginPath();
-    ctx.arc(0, -r * 0.35, r * 0.28, 0, Math.PI * 2);
+    ctx.arc(0, -r * 0.62, r * 0.24, 0, Math.PI * 2);
     ctx.fill();
   } else if (deco.kind === "waterfall") {
     ctx.fillStyle = spec.rock || "#8d7562";
@@ -672,25 +956,17 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = spec.color;
-    ctx.fillRect(-r * 0.22, -r * 0.72, r * 0.44, r * 0.7);
+    ctx.fillRect(-r * 0.34, -r * 0.78, r * 0.68, r * 0.86);
     ctx.fillStyle = spec.foam || "#e7fbff";
-    ctx.fillRect(-r * 0.18, -r * 0.78, r * 0.36, r * 0.08);
+    ctx.fillRect(-r * 0.3, -r * 0.84, r * 0.6, r * 0.1);
+    ctx.fillRect(-r * 0.22, -r * 0.42, r * 0.1, r * 0.46);
     ctx.fillStyle = spec.pool || "#2f8f9e";
     ctx.beginPath();
     ctx.ellipse(0, r * 0.16, r * 0.7, r * 0.3, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (deco.kind === "bridge") {
-    ctx.strokeStyle = spec.cable || "#5c6570";
-    ctx.lineWidth = Math.max(1.5, r * 0.06);
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.72, -r * 0.55);
-    ctx.quadraticCurveTo(0, r * 0.05, r * 0.72, -r * 0.55);
-    ctx.stroke();
-    ctx.fillStyle = spec.tower || "#8d8a84";
-    ctx.fillRect(-r * 0.8, -r * 0.72, r * 0.12, r * 0.9);
-    ctx.fillRect(r * 0.68, -r * 0.72, r * 0.12, r * 0.9);
-    ctx.fillStyle = spec.color;
-    ctx.fillRect(-r * 0.72, r * 0.02, r * 1.44, r * 0.12);
+    const layout = bridgeLocal(spec, camera.zoom, 0);
+    paintBridge(ctx, layout, spec);
   } else if (deco.kind === "tunnel") {
     ctx.fillStyle = spec.color;
     ctx.beginPath();
@@ -777,12 +1053,7 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.fillStyle = spec.jet;
     ctx.fillRect(-r * 0.06, -r * 0.72, r * 0.12, r * 0.62);
   } else {
-    ctx.fillStyle = spec.trunk;
-    ctx.fillRect(-r * 0.1, -r * 0.05, r * 0.2, r * 0.55);
-    ctx.fillStyle = fillPatternOrColor(textures.park, spec.color);
-    ctx.beginPath();
-    ctx.arc(0, -r * 0.28, r * 0.48, 0, Math.PI * 2);
-    ctx.fill();
+    drawPine(r);
   }
 
   if (invalid) {
@@ -831,14 +1102,193 @@ function drawDecorationGhost() {
   }
 }
 
-function drawIntersections() {
-  for (const ix of state.intersections) {
-    const p = worldToScreen(ix.point, camera);
-    ctx.fillStyle = COLOR_INTERSECTION;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
-    ctx.fill();
+function carAlong(road, car) {
+  const span = driveSpan(road, state.roads);
+  if (!span) {
+    return null;
   }
+  const halfWorld = Math.max(52, 34 * camera.zoom) / 2 / Math.max(camera.zoom, 0.5) + 20;
+  let from = span.from;
+  let to = span.to;
+  if (from > 0) {
+    from = Math.max(from, halfWorld);
+  }
+  if (to < span.len) {
+    to = Math.min(to, span.len - halfWorld);
+  }
+  if (to - from < 8) {
+    return null;
+  }
+  return {
+    along: Math.max(from, Math.min(to, car.distance)),
+    len: span.len,
+  };
+}
+
+function drawVehicle(color) {
+  const length = Math.max(52, 34 * camera.zoom);
+  const width = Math.max(24, 15 * camera.zoom);
+  const wheelR = Math.max(4.2, width * 0.16);
+  const axle = length * 0.32;
+  const track = width * 0.46;
+
+  ctx.fillStyle = "#2a241c";
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(sx * axle, sy * track, wheelR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(-length / 2, -width * 0.32, length, width * 0.64, 5);
+  ctx.fill();
+  ctx.strokeStyle = "#243044";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = shade(color, 0.55);
+  ctx.beginPath();
+  ctx.roundRect(-length * 0.12, -width * 0.2, length * 0.4, width * 0.4, 3);
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(232, 244, 255, 0.75)";
+  ctx.fillRect(length * 0.2, -width * 0.14, length * 0.07, width * 0.28);
+}
+
+function drawWalker(color, swing) {
+  ctx.fillStyle = "rgba(8, 12, 22, 0.45)";
+  ctx.beginPath();
+  ctx.ellipse(0, 8, 7, 2.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = shade(color, 0.55);
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-2, -1);
+  ctx.lineTo(-2 + swing, 8);
+  ctx.moveTo(2, -1);
+  ctx.lineTo(2 - swing, 8);
+  ctx.stroke();
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(-4, -8);
+  ctx.lineTo(-7, -2 + swing * 0.35);
+  ctx.moveTo(4, -8);
+  ctx.lineTo(7, -2 - swing * 0.35);
+  ctx.stroke();
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(0, -8, 4.2, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#f4d2b3";
+  ctx.beginPath();
+  ctx.arc(0, -16, 4.4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+const WALKER_BODY = [
+  [0, -16],
+  [-8, -14],
+  [8, -14],
+  [-7, -4],
+  [7, -4],
+  [-6, 8],
+  [6, 8],
+];
+
+function screenRoadHit(point, road) {
+  const a = worldToScreen(road.start, camera);
+  const b = worldToScreen(road.end, camera);
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const len2 = abx * abx + aby * aby || 1;
+  const len = Math.sqrt(len2);
+  let t = ((point.x - a.x) * abx + (point.y - a.y) * aby) / len2;
+  t = Math.max(0, Math.min(1, t));
+  const closest = { x: a.x + abx * t, y: a.y + aby * t };
+  return {
+    dist: Math.hypot(point.x - closest.x, point.y - closest.y),
+    closest,
+    tangent: { x: abx / len, y: aby / len },
+  };
+}
+
+function walkerOnRoad(x, y) {
+  const limit = drawnRoadWidth() / 2 + 1.5;
+  for (const road of state.roads) {
+    for (const [dx, dy] of WALKER_BODY) {
+      if (screenRoadHit({ x: x + dx, y: y + dy }, road).dist < limit) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function walkerOnRoof(x, y, base, roofHalf) {
+  if (y - 8 > base.y + 4) {
+    return false;
+  }
+  return Math.abs(x - base.x) < roofHalf + 6 && y - 20 < base.y + 6;
+}
+
+function personStand(building, person) {
+  const base = worldToScreen(building.center, camera);
+  const roofHalf = building.w * 0.66 * camera.zoom;
+  const pace = Math.max(-48, Math.min(48, person.along * camera.zoom));
+  const groundY = base.y + 18;
+  if (state.roads.length === 0) {
+    return { x: base.x + roofHalf + 18 + pace, y: groundY };
+  }
+  let nearest = null;
+  for (const road of state.roads) {
+    const hit = screenRoadHit(base, road);
+    if (!nearest || hit.dist < nearest.dist) {
+      nearest = hit;
+    }
+  }
+  let nx = base.x - nearest.closest.x;
+  let ny = base.y - nearest.closest.y;
+  const nlen = Math.hypot(nx, ny);
+  if (nlen < 1) {
+    nx = -nearest.tangent.y;
+    ny = nearest.tangent.x;
+  } else {
+    nx /= nlen;
+    ny /= nlen;
+  }
+  const gap = drawnRoadWidth() / 2 + 26;
+  let x = nearest.closest.x + nx * gap + nearest.tangent.x * pace;
+  let y = nearest.closest.y + ny * gap + nearest.tangent.y * pace;
+  const push = (ox, oy, sx, sy) => {
+    let px = sx;
+    let py = sy;
+    for (let i = 0; i < 14; i += 1) {
+      if (!walkerOnRoad(px, py) && !walkerOnRoof(px, py, base, roofHalf)) {
+        return { x: px, y: py, ok: true };
+      }
+      px += ox * 8;
+      py += oy * 8;
+    }
+    return { x: px, y: py, ok: false };
+  };
+  let placed = push(nx, ny, x, y);
+  if (!placed.ok) {
+    placed = push(-nx, -ny, x, y);
+  }
+  if (!placed.ok || walkerOnRoad(placed.x, placed.y)) {
+    const side = nx < 0 ? -1 : 1;
+    placed = push(side, 0, base.x + side * (roofHalf + 28), groundY);
+  }
+  return placed;
 }
 
 function drawActors() {
@@ -847,13 +1297,23 @@ function drawActors() {
     if (!road) {
       continue;
     }
-    const point = worldToScreen(carPoint(road, car), camera);
+    const travel = carAlong(road, car);
+    if (!travel) {
+      continue;
+    }
+    const point = worldToScreen(
+      {
+        x: road.start.x + (road.end.x - road.start.x) * (travel.along / travel.len),
+        y: road.start.y + (road.end.y - road.start.y) * (travel.along / travel.len),
+      },
+      camera
+    );
+    const from = worldToScreen(road.start, camera);
+    const to = worldToScreen(road.end, camera);
     ctx.save();
     ctx.translate(point.x, point.y);
-    ctx.fillStyle = car.color;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, Math.max(3.5, 5.5 * camera.zoom * 0.35), Math.max(2.2, 3.2 * camera.zoom * 0.35), 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.rotate(Math.atan2(to.y - from.y, to.x - from.x));
+    drawVehicle(car.color);
     ctx.restore();
   }
   for (const person of life.people) {
@@ -861,13 +1321,11 @@ function drawActors() {
     if (!building) {
       continue;
     }
-    const point = worldToScreen(personPoint(building, person), camera);
+    const stand = personStand(building, person);
+    const swing = Math.sin(person.along * 1.4) * 4;
     ctx.save();
-    ctx.translate(point.x, point.y);
-    ctx.fillStyle = person.color;
-    ctx.beginPath();
-    ctx.arc(0, 0, Math.max(2.4, 3 * camera.zoom * 0.4), 0, Math.PI * 2);
-    ctx.fill();
+    ctx.translate(stand.x, stand.y);
+    drawWalker(person.color, swing);
     ctx.restore();
   }
 }
@@ -878,38 +1336,29 @@ function draw(now = 0) {
   stepLife(life, state.roads, state.buildings, dt);
   resizeCanvasToDisplaySize();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  drawGrid();
+  drawGround();
   drawPlacedDecorations("park", "plaza", "lake");
   drawBuildings();
   drawTrees();
 
-  for (const road of state.roads) {
-    drawRoad(road.start, road.end);
+  for (const chain of roadChains(state.roads)) {
+    drawRoadPath(chain, COLOR_ROAD, false);
   }
   drawRoadMarkings();
+  drawParkCanopy();
 
   if (input.drawingRoad && input.drag) {
-    const previewPoints = finalizeDragPoints(input.drag);
-    drawRoadPath(previewPoints, COLOR_ROAD_PREVIEW, true);
-    for (let i = 0; i < previewPoints.length - 1; i += 1) {
-      drawCenterLine(previewPoints[i], previewPoints[i + 1], state.intersections);
-    }
-    const joints = previewJunctions(input.drag, state.roads);
-    for (const joint of joints) {
-      const point = worldToScreen(joint, camera);
-      ctx.fillStyle = COLOR_ROAD_PREVIEW;
-      ctx.beginPath();
-      ctx.arc(point.x, point.y, roadLineWidth(camera.zoom) * 0.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = COLOR_INTERSECTION;
-      ctx.beginPath();
-      ctx.arc(point.x, point.y, 4, 0, Math.PI * 2);
-      ctx.fill();
+    const previewPoints = previewRoadPoints(input.drag, state.roads);
+    if (previewPoints.length >= 2) {
+      drawRoadPath(previewPoints, COLOR_ROAD_PREVIEW, true);
+      for (let i = 0; i < previewPoints.length - 1; i += 1) {
+        drawCenterLine(previewPoints[i], previewPoints[i + 1], state.intersections);
+      }
     }
   }
 
   if (decorate.tool === "erase" && input.hoverWorld) {
-    const hovered = roadAt(input.hoverWorld);
+    const hovered = roadAt(input.hoverWorld, roadPickReach());
     if (hovered) {
       drawRoadPath([hovered.start, hovered.end], "#c44747", true);
     }
@@ -930,7 +1379,7 @@ function draw(now = 0) {
   );
   drawActors();
   drawDecorationGhost();
-  drawIntersections();
+  placeOfferCard();
   requestAnimationFrame(draw);
 }
 
@@ -965,6 +1414,7 @@ function syncDecorateButtons() {
 }
 
 function resetDecorateTool(announce) {
+  const leavingErase = decorate.tool === "erase";
   const active = decorate.tool !== "road" || getPlacement() != null;
   cancelPlacement();
   decorate.tool = "road";
@@ -975,8 +1425,13 @@ function resetDecorateTool(announce) {
   setModeUI("idle");
   canvas.style.cursor = "crosshair";
   if (announce && active) {
-    setStatus("배치를 취소했습니다.", "info");
-    showToast("배치 취소", "info");
+    if (leavingErase) {
+      setStatus("도로 그리기로 돌아갔습니다.", "info");
+      showToast("도로 그리기", "info");
+    } else {
+      setStatus("배치를 취소했습니다.", "info");
+      showToast("배치 취소", "info");
+    }
   }
 }
 
@@ -1020,6 +1475,10 @@ function selectDeleteTool() {
 }
 
 function selectEraseTool() {
+  if (decorate.tool === "erase") {
+    resetDecorateTool(true);
+    return;
+  }
   cancelPlacement();
   decorate.tool = "erase";
   decorate.movingId = null;
@@ -1030,8 +1489,13 @@ function selectEraseTool() {
   setStatus("지울 도로 구간을 클릭하세요.", "info");
 }
 
+function roadPickReach() {
+  const pixels = drawnRoadWidth() / 2 + 10;
+  return pixels / (camera.zoom * 0.7);
+}
+
 function eraseAt(world) {
-  const hit = roadAt(world);
+  const hit = roadAt(world, roadPickReach());
   if (!hit) {
     setStatus("지울 도로가 없습니다.", "info");
     showToast("도로가 없는 곳입니다", "info");
@@ -1076,6 +1540,7 @@ function placeAt(world) {
   setStatus(`${spec.label} 배치`, "ok");
   showToast(`${spec.label} 배치`, "ok");
   input.hoverWorld = null;
+  resetDecorateTool(false);
   refreshHud();
 }
 
@@ -1135,12 +1600,48 @@ function performUndo() {
 
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
+function beginPan(screen) {
+  input.panning = true;
+  input.panStartScreen = screen;
+  input.panStartOffset = { x: camera.offsetX, y: camera.offsetY };
+  setModeUI("pan");
+}
+
+function beginRoadDrag(world) {
+  cancelPlacement();
+  decorate.tool = "road";
+  decorate.movingId = null;
+  decorate.previewCenter = null;
+  syncDecorateButtons();
+  input.drawingRoad = true;
+  input.drag = createRoadDrag(world);
+  input.hoverWorld = null;
+  setModeUI("draw");
+  canvas.style.cursor = "crosshair";
+}
+
+function restoreToolMode() {
+  if (decorate.tool === "place") {
+    setModeUI("place");
+    canvas.style.cursor = "copy";
+  } else if (decorate.tool === "move") {
+    setModeUI("move");
+    canvas.style.cursor = "grab";
+  } else if (decorate.tool === "delete") {
+    setModeUI("delete");
+    canvas.style.cursor = "not-allowed";
+  } else if (decorate.tool === "erase") {
+    setModeUI("erase");
+    canvas.style.cursor = "not-allowed";
+  } else {
+    setModeUI("idle");
+    canvas.style.cursor = "crosshair";
+  }
+}
+
 canvas.addEventListener("mousedown", (event) => {
   if (event.button === 2) {
-    input.panning = true;
-    input.panStartScreen = getScreenPoint(event);
-    input.panStartOffset = { x: camera.offsetX, y: camera.offsetY };
-    setModeUI("pan");
+    beginPan(getScreenPoint(event));
     return;
   }
 
@@ -1150,6 +1651,7 @@ canvas.addEventListener("mousedown", (event) => {
 
   const screen = getScreenPoint(event);
   const world = screenToWorld(screen, camera);
+  input.pressing = true;
   decorate.pointerStart = screen;
 
   if (decorate.tool === "place") {
@@ -1174,9 +1676,12 @@ canvas.addEventListener("mousedown", (event) => {
     return;
   }
 
-  input.drawingRoad = true;
-  input.drag = createRoadDrag(world);
-  setModeUI("draw");
+  if (outsideBoard(world)) {
+    beginPan(screen);
+    return;
+  }
+
+  beginRoadDrag(world);
 });
 
 canvas.addEventListener("mousemove", (event) => {
@@ -1193,7 +1698,17 @@ canvas.addEventListener("mousemove", (event) => {
     return;
   }
 
-  if (decorate.tool === "place" || decorate.tool === "erase") {
+  if (
+    input.pressing &&
+    !input.drawingRoad &&
+    (decorate.tool === "place" || decorate.tool === "erase") &&
+    decorate.pointerStart &&
+    screenDistance(decorate.pointerStart, screen) >= 14
+  ) {
+    beginRoadDrag(screenToWorld(decorate.pointerStart, camera));
+  }
+
+  if ((decorate.tool === "place" || decorate.tool === "erase") && !input.drawingRoad) {
     input.hoverWorld = screenToWorld(screen, camera);
     return;
   }
@@ -1207,20 +1722,15 @@ canvas.addEventListener("mousemove", (event) => {
 });
 
 window.addEventListener("mouseup", (event) => {
-  if (event.button === 2) {
+  input.pressing = false;
+  if (input.panning) {
     input.panning = false;
-    if (decorate.tool === "place") {
-      setModeUI("place");
-    } else if (decorate.tool === "move") {
-      setModeUI("move");
-      canvas.style.cursor = "grab";
-    } else if (decorate.tool === "delete") {
-      setModeUI("delete");
-    } else if (decorate.tool === "erase") {
-      setModeUI("erase");
-    } else {
-      setModeUI("idle");
-    }
+    decorate.pointerStart = null;
+    restoreToolMode();
+    return;
+  }
+
+  if (event.button === 2) {
     return;
   }
 
@@ -1267,13 +1777,27 @@ window.addEventListener("mouseup", (event) => {
     return;
   }
 
+  if (input.drawingRoad && input.drag && screenDistance(decorate.pointerStart, screen) < 14) {
+    input.drawingRoad = false;
+    input.drag = null;
+    decorate.pointerStart = null;
+    setModeUI("idle");
+    return;
+  }
+
   pushHistory();
   const result = commitRoadDrag(input.drag);
   if (!result.ok) {
     dropLastHistory();
-    const msg = `도로 길이가 너무 짧습니다. (최소 ${ROAD_RULES.minLength}, 스냅 ${ROAD_RULES.snapDeg}°)`;
-    setStatus(msg, "err");
-    showToast("도로 생성 실패 · 너무 짧음", "err");
+    if (result.reason === "detached") {
+      const msg = "기존 길과 떨어진 도로는 만들지 않습니다.";
+      setStatus(msg, "info");
+      showToast("기존 길에 이어 그리세요", "info");
+    } else {
+      const msg = "도로가 너무 짧아 생기지 않았습니다.";
+      setStatus(msg, "err");
+      showToast("도로가 너무 짧습니다", "err");
+    }
   } else if (result.buildingsAdded > 0) {
     const msg = `도로 생성 · 건물 ${result.buildingsAdded}개 자동 배치`;
     setStatus(msg, "ok");
@@ -1297,7 +1821,7 @@ canvas.addEventListener(
     event.preventDefault();
     const before = screenToWorld(getScreenPoint(event), camera);
     const delta = Math.sign(event.deltaY);
-    const nextZoom = Math.max(0.5, Math.min(4, camera.zoom * (delta > 0 ? 0.92 : 1.08)));
+    const nextZoom = Math.max(0.5, Math.min(8, camera.zoom * (delta > 0 ? 0.92 : 1.08)));
     camera.zoom = nextZoom;
     const after = worldToScreen(before, camera);
     const pointer = getScreenPoint(event);
@@ -1309,6 +1833,12 @@ canvas.addEventListener(
 
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
+    const modal = document.getElementById("offerModal");
+    if (modal && !modal.hidden) {
+      dismissOffer();
+      refreshHud();
+      return;
+    }
     resetDecorateTool(true);
     return;
   }
@@ -1368,7 +1898,7 @@ hudToggleBtn.addEventListener("click", () => {
 });
 
 setModeUI("idle");
-setStatus(`준비 완료 · 스냅 ${ROAD_RULES.snapDeg}° / 최소길이 ${ROAD_RULES.minLength}`, "info");
+setStatus("도로를 드래그해 도시를 만들어 보세요. 휠로 더 가까이 볼 수 있습니다.", "info");
 refreshHud();
 loadTextures().then(() => {
   draw();

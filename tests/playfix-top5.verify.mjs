@@ -82,9 +82,16 @@ check("4) progress metrics expose goals", () => {
   addRoad({ x: 0, y: 0 }, { x: 80, y: 0 });
   addRoad({ x: 20, y: -40 }, { x: 20, y: 40 });
   const progress = getProgress();
-  // Crossing splits segments, but road metric stays at drag stroke count.
-  assert.equal(progress.roads, 2);
-  assert.ok(progress.segments >= 2);
+  assert.equal(progress.roads, 2, "two strokes count as two roads even after a crossing splits them");
+  assert.ok(progress.segments > progress.roads, "the crossing still splits the geometry");
+  assert.equal(progress.goalTotal, 17);
+  assert.equal(
+    progress.goalDone,
+    Math.min(progress.roads, 5) +
+      Math.min(progress.buildings, 10) +
+      Math.min(progress.intersections, 2)
+  );
+  assert.ok(progress.goalDone > 0, "partial roads, buildings, and crossings raise the goal");
   assert.ok(progress.buildings >= 1);
   assert.equal(progress.goals.roads, 5);
   assert.equal(progress.goals.buildings, 10);
@@ -93,9 +100,8 @@ check("4) progress metrics expose goals", () => {
 
 check("5) HUD documents snap/rules and metrics", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /각도 스냅/);
-  assert.match(html, /15°/);
-  assert.match(html, /최소 도로 길이/);
+  assert.match(html, /휠로 도시를 더 가까이/);
+  assert.doesNotMatch(html, /세그먼트|각도 스냅|최소 도로 길이/);
   assert.match(html, /metricRoads/);
   assert.match(html, /metricBuildings/);
   assert.match(html, /metricIntersections/);
@@ -176,9 +182,17 @@ check("9) Top5: next stage, labels, saves, stroke count", () => {
   addRoad({ x: 0, y: 0 }, { x: 100, y: 0 });
   addRoad({ x: 40, y: -50 }, { x: 40, y: 50 });
   assert.equal(getProgress().roads, 2);
-  assert.ok(getProgress().segments > 2, "crossing should create more segments than strokes");
+  assert.ok(state.roads.length > 2, "crossing should leave more than two pieces");
+  state.roadMeter = 5;
 
-  state.roadStrokes = 5;
+  for (let n = 3; n <= 5; n += 1) {
+    state.roads.push({
+      id: `pad-${n}`,
+      start: { x: n * 40, y: 200 },
+      end: { x: n * 40 + 30, y: 200 },
+      strokeId: n,
+    });
+  }
   while (state.buildings.length < 10) {
     state.buildings.push({
       id: `t-${state.buildings.length}`,

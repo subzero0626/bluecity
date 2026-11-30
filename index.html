@@ -28,7 +28,7 @@
         <h1>도시 골격 MVP</h1>
         <button id="hudToggleBtn" class="btn btn--ghost btn--tiny" type="button" aria-expanded="true">접기</button>
       </div>
-      <p class="panel__hint">좌클릭 드래그로 도로를 그리고, 나무·공원·분수는 골라 클릭해 놓으세요.</p>
+      <p id="panelHint" class="panel__hint">드래그로 길을 긋습니다. 휠로 더 가까이 보고, 우클릭으로 카메라를 옮깁니다.</p>
 
       <div id="hudBody" class="hud__body">
         <section class="hud-section">
@@ -62,7 +62,6 @@
               </div>
             </div>
           </div>
-          <p id="metricSegments" class="segment-hint">세그먼트 0 · 교차 분할과 무관한 드래그 횟수로 집계</p>
           <p id="metricGoal" class="goal-line">목표: 도로·건물·교차로 달성</p>
         </section>
 
@@ -70,10 +69,10 @@
           <summary>조작 · 규칙</summary>
           <p id="modeHint" class="mode-hint">좌클릭 드래그: 도로 · 우클릭: 카메라 · 휠: 줌 · Ctrl+Z: Undo</p>
           <ul class="hint-list">
-            <li>각도 스냅 <strong>15°</strong> · 최소 도로 길이 <strong>12</strong></li>
-            <li>교차 시 교차로 자동 · 도로 옆 건물 자동(3종)</li>
+            <li>휠로 도시를 더 가까이 볼 수 있습니다.</li>
+            <li>길이 만나면 교차로가 생기고, 길가에 집이 들어섭니다.</li>
             <li>나무·공원·분수 클릭 배치 · 배치 취소·이동·삭제</li>
-            <li>도로 구간을 클릭해 지우고, 다시 드래그하면 다시 그립니다</li>
+            <li>도로 지우기를 누르고 길을 클릭하면 그 구간이 사라집니다. 한 번 더 누르면 다시 그립니다.</li>
           </ul>
         </details>
 

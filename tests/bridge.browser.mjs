@@ -38,9 +38,16 @@ await drag(640, 470, 1080, 520);
 await drag(620, 680, 1100, 740);
 
 const choices = await page.$$eval("#offerChoices button", (buttons) =>
-  buttons.map((button) => button.textContent)
+  buttons.map((button) => ({
+    text: button.textContent,
+    icon: Boolean(button.querySelector("canvas.offer-icon")),
+  }))
 );
-assert.ok(choices.includes("현수교"), JSON.stringify(choices));
+assert.ok(
+  choices.some((choice) => choice.text.includes("현수교") && choice.icon),
+  JSON.stringify(choices)
+);
+await page.screenshot({ path: "/opt/cursor/artifacts/bridge-offer.png" });
 await page.evaluate(() => {
   [...document.querySelectorAll("#offerChoices button")]
     .find((item) => item.textContent === "현수교")
@@ -53,17 +60,19 @@ await page.evaluate(() => {
     .click();
 });
 await sleep(80);
-await page.mouse.click(430, 180);
+await page.mouse.click(900, 320);
 await sleep(150);
 await page.mouse.move(700, 240);
 await sleep(80);
 await page.screenshot({ path: "/opt/cursor/artifacts/bridge-placed.png" });
 
 const placed = await readHud();
+const mode = await page.$eval("#modeChip", (node) => node.textContent);
 assert.equal(placed.banned, false, JSON.stringify(placed));
 assert.match(placed.decorations, /장식 1/, JSON.stringify(placed));
 assert.match(placed.owned, /현수교/, JSON.stringify(placed));
 assert.match(placed.status, /현수교 배치/, JSON.stringify(placed));
+assert.equal(mode, "도로 그리기", mode);
 
 await page.click("#saveName", { clickCount: 3 });
 await page.type("#saveName", "현수교 도시");

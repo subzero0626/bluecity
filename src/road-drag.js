@@ -1,7 +1,15 @@
 import { distance, quantizeDirection, segmentIntersection } from "./geometry.js";
 
 const LOCK_LENGTH = 12;
-const TURN_LATERAL = 10;
+const TURN_ANGLE = (32 * Math.PI) / 180;
+
+function angleBetween(a, b) {
+  let delta = Math.abs(a - b) % (Math.PI * 2);
+  if (delta > Math.PI) {
+    delta = Math.PI * 2 - delta;
+  }
+  return delta;
+}
 
 export const ROAD_DRAW = {
   baseWidth: 10,
@@ -41,51 +49,48 @@ export function updateRoadDrag(drag, cursor, snapDeg = 15) {
     return { points, heading: drag.heading, previewEnd: { x: origin.x, y: origin.y } };
   }
 
+  const snapped = quantizeDirection(origin, cursor, snapDeg);
+  const length = distance(origin, snapped);
   if (drag.heading == null) {
-    const snapped = quantizeDirection(origin, cursor, snapDeg);
-    const len = distance(origin, snapped);
     return {
       points,
-      heading: len >= LOCK_LENGTH ? headingOf(origin, snapped) : null,
+      heading: length >= LOCK_LENGTH ? headingOf(origin, snapped) : null,
       previewEnd: { x: snapped.x, y: snapped.y },
     };
   }
 
-  const along = project(origin, drag.heading, cursor);
-  const corner = {
-    x: origin.x + Math.cos(drag.heading) * along,
-    y: origin.y + Math.sin(drag.heading) * along,
-  };
-  const lateral = along <= 0 ? distance(origin, cursor) : distance(corner, cursor);
-
-  if (along < LOCK_LENGTH && lateral >= TURN_LATERAL) {
-    const snapped = quantizeDirection(origin, cursor, snapDeg);
-    const len = distance(origin, snapped);
-    return {
-      points,
-      heading: len >= LOCK_LENGTH ? headingOf(origin, snapped) : null,
-      previewEnd: { x: snapped.x, y: snapped.y },
-    };
-  }
-
-  if (lateral < TURN_LATERAL || along < LOCK_LENGTH) {
-    const endLen = Math.max(0, along);
+  const rawHeading = headingOf(origin, cursor);
+  if (angleBetween(rawHeading, drag.heading) < TURN_ANGLE) {
+    const along = Math.max(0, project(origin, drag.heading, cursor));
     return {
       points,
       heading: drag.heading,
       previewEnd: {
-        x: origin.x + Math.cos(drag.heading) * endLen,
-        y: origin.y + Math.sin(drag.heading) * endLen,
+        x: origin.x + Math.cos(drag.heading) * along,
+        y: origin.y + Math.sin(drag.heading) * along,
       },
     };
   }
 
+  const along = project(origin, drag.heading, cursor);
+  if (along < LOCK_LENGTH) {
+    return {
+      points,
+      heading: length >= LOCK_LENGTH ? headingOf(origin, snapped) : null,
+      previewEnd: { x: snapped.x, y: snapped.y },
+    };
+  }
+
+  const corner = {
+    x: origin.x + Math.cos(drag.heading) * along,
+    y: origin.y + Math.sin(drag.heading) * along,
+  };
   points.push(corner);
-  const snapped = quantizeDirection(corner, cursor, snapDeg);
+  const next = quantizeDirection(corner, cursor, snapDeg);
   return {
     points,
-    heading: headingOf(corner, snapped),
-    previewEnd: { x: snapped.x, y: snapped.y },
+    heading: headingOf(corner, next),
+    previewEnd: { x: next.x, y: next.y },
   };
 }
 

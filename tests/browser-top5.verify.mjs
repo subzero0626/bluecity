@@ -17,7 +17,8 @@ await page.reload({ waitUntil: "networkidle0" });
 
 const hud = await page.evaluate(() => ({
   snap: document.body.innerText.includes("15°"),
-  minLen: document.body.innerText.includes("12"),
+  minLen: /최소\s*도로|최소길이|세그먼트|스냅/.test(document.body.innerText),
+  closer: document.body.innerText.includes("휠로 더 가까이"),
   metrics: Boolean(
     document.getElementById("metricRoads") &&
       document.getElementById("metricBuildings") &&
@@ -41,8 +42,9 @@ const hud = await page.evaluate(() => ({
   ),
 }));
 
-assert.equal(hud.snap, true);
-assert.equal(hud.minLen, true);
+assert.equal(hud.snap, false);
+assert.equal(hud.minLen, false);
+assert.equal(hud.closer, true);
 assert.equal(hud.metrics, true);
 assert.equal(hud.undo, true);
 assert.equal(hud.toast, true);
@@ -76,7 +78,6 @@ const afterRoad = await page.evaluate(() => ({
   status: document.getElementById("status").textContent,
   roads: document.getElementById("metricRoads").textContent,
   buildings: document.getElementById("metricBuildings").textContent,
-  segments: document.getElementById("metricSegments").textContent,
   toast: document.getElementById("toast").textContent,
   toastHidden: document.getElementById("toast").hidden,
   barRoads: document.getElementById("barRoads").style.width,
@@ -85,7 +86,6 @@ const afterRoad = await page.evaluate(() => ({
 assert.match(afterRoad.status, /도로 생성/);
 assert.match(afterRoad.roads, /^1 \/ 5$/);
 assert.match(afterRoad.buildings, /^[1-9]\d* \/ 10$/);
-assert.match(afterRoad.segments, /드래그 1회/);
 assert.equal(afterRoad.toastHidden, false);
 assert.match(afterRoad.toast, /도로 생성|건물/);
 assert.notEqual(afterRoad.barRoads, "0%");

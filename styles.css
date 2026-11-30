@@ -85,7 +85,9 @@ body {
   pointer-events: none;
   cursor: default;
   user-select: none;
-  background: #eef3ff;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   color: var(--ui-muted);
   font-weight: 500;
 }
@@ -109,10 +111,7 @@ body {
   display: block;
   width: 100vw;
   height: 100vh;
-  background:
-    radial-gradient(circle at 18% 22%, rgba(45, 107, 255, 0.12), transparent 42%),
-    radial-gradient(circle at 82% 78%, rgba(13, 42, 102, 0.18), transparent 48%),
-    var(--world-bg);
+  background: #7d9a62;
   cursor: crosshair;
 }
 
@@ -427,15 +426,15 @@ body {
 
 .offer:not([hidden]) {
   position: fixed;
-  inset: 0;
-  z-index: 30;
-  display: grid;
-  place-items: center;
-  background: rgba(13, 31, 69, 0.28);
+  z-index: 45;
+  display: block;
+  background: transparent;
+  pointer-events: none;
 }
 
 .offer__card {
-  width: min(340px, calc(100vw - 2rem));
+  width: min(360px, calc(50vw - 32px));
+  pointer-events: auto;
   background: #fff;
   color: var(--ui-text);
   border: 1px solid var(--ui-border);
@@ -454,6 +453,21 @@ body {
   margin: 0 0 0.75rem;
   color: var(--ui-muted);
   font-size: 0.84rem;
+}
+
+.offer .btn--primary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  height: auto;
+  min-width: 5.5rem;
+}
+
+.offer-icon {
+  width: 84px;
+  height: 48px;
+  background: transparent;
 }
 
 .save-status {

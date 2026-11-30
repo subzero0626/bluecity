@@ -28,7 +28,6 @@ function readHud() {
   return page.evaluate(() => ({
     roads: document.getElementById("metricRoads").textContent,
     buildings: document.getElementById("metricBuildings").textContent,
-    segments: document.getElementById("metricSegments").textContent,
     mode: document.getElementById("modeChip").textContent,
     banned: /전력|인구|세금|신호등/.test(document.body.innerText),
   }));
@@ -37,7 +36,6 @@ function readHud() {
 await drag(700, 360, 1100, 360);
 const drawn = await readHud();
 assert.match(drawn.roads, /^1 \/ 5$/, JSON.stringify(drawn));
-assert.match(drawn.segments, /세그먼트 1 /, JSON.stringify(drawn));
 assert.match(drawn.buildings, /^[1-9]/, JSON.stringify(drawn));
 
 await page.click("#eraseRoadBtn");
@@ -50,8 +48,7 @@ await page.screenshot({ path: "/opt/cursor/artifacts/erase-road-gone.png" });
 
 const erased = await readHud();
 assert.equal(erased.banned, false, JSON.stringify(erased));
-assert.match(erased.roads, /^1 \/ 5$/, JSON.stringify(erased));
-assert.match(erased.segments, /세그먼트 0 /, JSON.stringify(erased));
+assert.match(erased.roads, /^0 \/ 5$/, JSON.stringify(erased));
 assert.equal(erased.buildings, drawn.buildings, JSON.stringify({ drawn, erased }));
 assert.match(erased.mode, /도로 지우기/, JSON.stringify(erased));
 
@@ -59,9 +56,16 @@ await page.keyboard.press("Escape");
 await sleep(100);
 await drag(760, 250, 760, 620);
 const redrawn = await readHud();
-assert.match(redrawn.roads, /^2 \/ 5$/, JSON.stringify(redrawn));
-assert.match(redrawn.segments, /세그먼트 1 /, JSON.stringify(redrawn));
+assert.match(redrawn.roads, /^1 \/ 5$/, JSON.stringify(redrawn));
 assert.match(redrawn.mode, /도로 그리기/, JSON.stringify(redrawn));
+await page.click("#eraseRoadBtn");
+await sleep(80);
+const erasing = await page.$eval("#modeChip", (node) => node.textContent);
+assert.match(erasing, /도로 지우기/);
+await page.click("#eraseRoadBtn");
+await sleep(80);
+const drawing = await page.$eval("#modeChip", (node) => node.textContent);
+assert.match(drawing, /도로 그리기/);
 await page.screenshot({ path: "/opt/cursor/artifacts/erase-road-redraw.png" });
 
 await browser.close();
