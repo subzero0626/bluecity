@@ -1,0 +1,66 @@
+:root {
+  --color-bg: #ffffff;
+  --color-road: #eef3f8;
+  --color-road-edge: #a8c0d8;
+  --color-building: #5b8def;
+  --color-car: #2b5ea8;
+  --color-accent: #1e6fff;
+  --color-ink: #1a2b3c;
+  --color-shadow: rgba(26, 43, 60, 0.12);
+
+  --snap-angle: 45deg;
+
+  --motion-ease: cubic-bezier(0.22, 0.9, 0.3, 1);
+  --motion-road-preview: 140ms;
+  --motion-snap-attach: 200ms;
+  --motion-button: 90ms;
+  --motion-button-release: 120ms;
+
+  color-scheme: light;
+  font-family: "Segoe UI", "Noto Sans KR", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+
+#game {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+#hud {
+  position: absolute;
+  left: 1.25rem;
+  top: 1.25rem;
+  pointer-events: none;
+  color: var(--color-ink);
+}
+
+#hud h1 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--color-accent);
+}
+
+#hud p {
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  opacity: 0.75;
+  transition: opacity var(--motion-button) var(--motion-ease);
+}
