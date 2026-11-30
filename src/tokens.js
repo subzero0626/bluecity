@@ -125,14 +125,33 @@ export const motion = {
   emptyHintOutMs: 180,
   undoFadeMs: 160,
   redoFadeMs: 160,
+  denyPulseMs: 180,
+  /** Snap fail (B): shorter than general deny-pulse. */
+  snapDenyMs: 140,
+  snapDenySettleMs: 120,
+  /** ~2px nudge in world units at default frustum (refined in roads). */
+  snapDenyNudgePx: 2,
   zoomHalfLifeMs: 110,
   carFollowHalfLifeMs: 90,
   previewHalfLifeMs: 70,
+  reduceCapMs: 80,
+  reduceOffMs: 0,
   easeOut: (t) => {
     const u = Math.min(1, Math.max(0, t));
     return 1 - Math.pow(1 - u, 2.7);
   },
   carSpeed: 0.48,
+};
+
+/** Focus ring + deny (design-tokens.md) — HUD / invalid stroke. */
+export const focus = {
+  ringWidth: 1,
+  ringOffset: 2,
+  ringColor: tokens.accent,
+};
+export const deny = {
+  feedback: "accent-pulse",
+  color: null,
 };
 
 /** Pick a building face color by mix weights. */

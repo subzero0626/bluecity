@@ -22,7 +22,7 @@ export class CarSystem {
     mesh.scale.setScalar(0.7);
     this.scene.add(mesh);
     const yaw = -segment.angle;
-    this.cars.push({
+    const car = {
       mesh,
       segment,
       t: Math.random() * 0.15,
@@ -31,7 +31,26 @@ export class CarSystem {
       dispZ: segment.start.z,
       dispYaw: yaw,
       spawnT: 0,
-    });
+    };
+    this.cars.push(car);
+    return car;
+  }
+
+  /** Cars spawned against this segment (for stroke history). */
+  carsForSegment(segment) {
+    return this.cars.filter((c) => c.segment === segment);
+  }
+
+  detachCar(car) {
+    const i = this.cars.indexOf(car);
+    if (i >= 0) this.cars.splice(i, 1);
+    this.scene.remove(car.mesh);
+  }
+
+  attachCar(car) {
+    if (this.cars.includes(car)) return;
+    this.scene.add(car.mesh);
+    this.cars.push(car);
   }
 
   update(dt, network) {

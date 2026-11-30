@@ -17,6 +17,7 @@ import {
  * Density from design-tokens.md:
  * house-gap 0.75L · tree-gap 0.5L · per-empty rates · park/water patches.
  * Surfaces: auto only in wide lots (backlog 10 tune). No picker.
+ * Returns Object3D[] for stroke undo history.
  */
 export class PropPlacer {
   constructor(group, getSegments) {
@@ -36,15 +37,13 @@ export class PropPlacer {
 
     for (let i = 0; i < houseTarget * 5 && countKind(placed, "house") < houseTarget; i++) {
       const spot = this._sampleBeside(seg, "house");
-      if (this._tryPlace(spot.x, spot.z, yawFor(seg, spot.side), "house", rNeed)) {
-        placed.push("house");
-      }
+      const obj = this._tryPlace(spot.x, spot.z, yawFor(seg, spot.side), "house", rNeed);
+      if (obj) placed.push(obj);
     }
     for (let i = 0; i < treeTarget * 5 && countKind(placed, "tree") < treeTarget; i++) {
       const spot = this._sampleBeside(seg, "tree");
-      if (this._tryPlace(spot.x, spot.z, yawFor(seg, spot.side), "tree", rNeed)) {
-        placed.push("tree");
-      }
+      const obj = this._tryPlace(spot.x, spot.z, yawFor(seg, spot.side), "tree", rNeed);
+      if (obj) placed.push(obj);
     }
 
     placed.push(...this._fillGapsNear(seg, Math.max(2, houseTarget)));
@@ -53,15 +52,34 @@ export class PropPlacer {
   }
 
   densifyNetwork(budget = 10) {
-    let n = 0;
+    const placed = [];
     const segs = this.getSegments() || [];
     for (const seg of segs) {
-      if (n >= budget) break;
-      const before = this.occupied.length;
-      this.fillBesideSegment(seg);
-      n += this.occupied.length - before;
+      if (placed.length >= budget) break;
+      const batch = this.fillBesideSegment(seg);
+      for (const o of batch) {
+        placed.push(o);
+        if (placed.length >= budget) break;
+      }
     }
-    return n;
+    return placed;
+  }
+
+  release(obj) {
+    const i = this.occupied.findIndex(
+      (o) => Math.hypot(o.x - obj.position.x, o.z - obj.position.z) < 0.05
+    );
+    if (i >= 0) this.occupied.splice(i, 1);
+  }
+
+  reoccupy(obj) {
+    const r = obj.userData.radius || houseClearRadius();
+    this.occupied.push({
+      x: obj.position.x,
+      z: obj.position.z,
+      r,
+      kind: obj.userData.kind || "house",
+    });
   }
 
   _fillGapsNear(seg, budget) {
@@ -74,9 +92,8 @@ export class PropPlacer {
       const lot = this._sampleLotBetween(seg, other, "building");
       if (!lot) continue;
       const kind = this._pickBuildingLotKind();
-      if (this._tryPlace(lot.x, lot.z, lot.yaw, kind, rNeed)) {
-        placed.push(kind);
-      }
+      const obj = this._tryPlace(lot.x, lot.z, lot.yaw, kind, rNeed);
+      if (obj) placed.push(obj);
     }
     return placed;
   }
@@ -98,19 +115,16 @@ export class PropPlacer {
       if (!lot) continue;
       const kind = Math.random() < density.surfaceParkShare ? "park" : "water";
       const size = surfaceSizeForClear(lot.clear, kind);
-      if (
-        this._tryPlace(lot.x, lot.z, lot.yaw, kind, rNeed, {
-          size,
-        })
-      ) {
-        placed.push(kind);
-        if (kind === "park" && Math.random() < density.treeNearPark) {
-          const edge = HOUSE_FOOTPRINT * (0.55 + Math.random() * 0.35);
-          const ang = Math.random() * Math.PI * 2;
-          const ox = lot.x + Math.cos(ang) * edge;
-          const oz = lot.z + Math.sin(ang) * edge;
-          this._tryPlace(ox, oz, lot.yaw, "tree", rNeed);
-        }
+      const obj = this._tryPlace(lot.x, lot.z, lot.yaw, kind, rNeed, { size });
+      if (!obj) continue;
+      placed.push(obj);
+      if (kind === "park" && Math.random() < density.treeNearPark) {
+        const edge = HOUSE_FOOTPRINT * (0.55 + Math.random() * 0.35);
+        const ang = Math.random() * Math.PI * 2;
+        const ox = lot.x + Math.cos(ang) * edge;
+        const oz = lot.z + Math.sin(ang) * edge;
+        const tree = this._tryPlace(ox, oz, lot.yaw, "tree", rNeed);
+        if (tree) placed.push(tree);
       }
     }
     return placed;
@@ -183,10 +197,10 @@ export class PropPlacer {
         : kind === "park" || kind === "water"
           ? (opts.size || HOUSE_FOOTPRINT * 1.4) * 0.55
           : rNeed;
-    if (!this._isClear(x, z, probeR, kind)) return false;
+    if (!this._isClear(x, z, probeR, kind)) return null;
     const obj = factory();
     const r = obj.userData.radius || probeR;
-    if (!this._isClear(x, z, r, kind)) return false;
+    if (!this._isClear(x, z, r, kind)) return null;
     obj.position.set(x, obj.position.y || 0, z);
     if (kind === "house" || kind === "tree") obj.rotation.y = yaw;
     else obj.rotation.y = yaw + (Math.random() - 0.5) * 0.35;
@@ -194,7 +208,7 @@ export class PropPlacer {
     this.group.add(obj);
     this.occupied.push({ x, z, r, kind });
     if (kind === "house" || kind === "tree") this._popIn(obj);
-    return true;
+    return obj;
   }
 
   _isClear(x, z, radius, kind = "house") {
@@ -206,7 +220,6 @@ export class PropPlacer {
           : density.houseGapMin;
     for (const o of this.occupied) {
       const dist = Math.hypot(o.x - x, o.z - z);
-      // No house on surfaces; no tree on water; park rim trees OK.
       if (kind === "house" && isSurface(o.kind) && dist < o.r + radius + 0.15)
         return false;
       if (kind === "tree" && o.kind === "water" && dist < o.r + radius)
@@ -266,7 +279,7 @@ function surfaceSizeForClear(clear, kind) {
 
 function countKind(list, kind) {
   let n = 0;
-  for (const k of list) if (k === kind) n++;
+  for (const o of list) if (o.userData?.kind === kind) n++;
   return n;
 }
 

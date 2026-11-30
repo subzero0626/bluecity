@@ -5,6 +5,21 @@
  * and free public easing references (see MOTION.md / 개발 게시판).
  */
 
+/** prefers-reduced-motion: reduce — design B substitution table. */
+export function prefersReducedMotion() {
+  return (
+    typeof matchMedia === "function" &&
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/** Cap duration for a11y: off→0, else min(ms, 80) when reduced. */
+export function motionMs(ms, { off = false } = {}) {
+  if (!prefersReducedMotion()) return ms;
+  if (off) return 0;
+  return Math.min(ms, 80);
+}
+
 /** Approx. cubic-bezier(0.22, 0.9, 0.3, 1) — strong ease-out, no bounce. */
 export function easeOutToken(t) {
   const u = Math.min(1, Math.max(0, t));
