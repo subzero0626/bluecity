@@ -123,12 +123,6 @@ const textures = {
   road: null,
 };
 
-const TEXTURE_BY_TYPE = {
-  house: "house",
-  shop: "market",
-  tower: "office",
-};
-
 function loadTextures() {
   const entries = [
     ["groundTop", "./assets/textures/flat-ground-top.png"],
@@ -558,54 +552,134 @@ function drawRoadMarkings() {
   ctx.restore();
 }
 
-function drawIsoBuilding(b, pulse) {
-  const scale = camera.zoom * pulse;
-  const halfW = b.w * 0.55 * scale;
-  const halfD = b.h * 0.45 * scale;
-  const height = Math.max(b.w, b.h) * 0.9 * scale;
-  const textureKey = TEXTURE_BY_TYPE[b.type] || "house";
-  const topFill = fillPatternOrColor(textures[textureKey], b.color);
-  const leftFill = shade(b.color, 0.78);
-  const rightFill = shade(b.color, 0.92);
-
+function fillPoly(points, color) {
   ctx.beginPath();
-  ctx.moveTo(0, -halfD - height);
-  ctx.lineTo(halfW, -height);
-  ctx.lineTo(0, halfD - height);
-  ctx.lineTo(-halfW, -height);
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i += 1) {
+    ctx.lineTo(points[i][0], points[i][1]);
+  }
   ctx.closePath();
-  ctx.fillStyle = topFill;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(-halfW, -height);
-  ctx.lineTo(0, halfD - height);
-  ctx.lineTo(0, halfD);
-  ctx.lineTo(-halfW, 0);
-  ctx.closePath();
-  ctx.fillStyle = leftFill;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(halfW, -height);
-  ctx.lineTo(0, halfD - height);
-  ctx.lineTo(0, halfD);
-  ctx.lineTo(halfW, 0);
-  ctx.closePath();
-  ctx.fillStyle = rightFill;
+  ctx.fillStyle = color;
   ctx.fill();
 }
 
+function drawGroundShadow(radiusX, radiusY) {
+  ctx.fillStyle = "rgba(72, 58, 40, 0.2)";
+  ctx.beginPath();
+  ctx.ellipse(0, radiusY * 0.65, radiusX, radiusY, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawWalls(halfW, halfD, wall, color) {
+  fillPoly(
+    [
+      [-halfW, -wall],
+      [0, halfD - wall],
+      [0, halfD],
+      [-halfW, 0],
+    ],
+    shade(color, 0.72)
+  );
+  fillPoly(
+    [
+      [halfW, -wall],
+      [0, halfD - wall],
+      [0, halfD],
+      [halfW, 0],
+    ],
+    shade(color, 0.9)
+  );
+}
+
+function drawHouse(b, pulse) {
+  const scale = camera.zoom * pulse;
+  const halfW = b.w * 0.5 * scale;
+  const halfD = b.h * 0.4 * scale;
+  const wall = Math.min(b.w, b.h) * 0.46 * scale;
+  const roof = wall * 1.25;
+  const overhang = 1.32;
+  drawGroundShadow(halfW * 1.45, halfD * 0.42);
+  drawWalls(halfW, halfD, wall, b.color);
+
+  const eL = [-halfW * overhang, -wall];
+  const eR = [halfW * overhang, -wall];
+  const eF = [0, halfD * overhang - wall];
+  const eB = [0, -halfD * overhang - wall];
+  const peak = [0, -wall - roof];
+  fillPoly([eB, eL, peak], shade(b.color, 0.52));
+  fillPoly([eB, peak, eR], shade(b.color, 0.68));
+  fillPoly([eF, peak, eL], shade(b.color, 0.52));
+  fillPoly([eF, eR, peak], shade(b.color, 0.68));
+
+  ctx.fillStyle = "#a68462";
+  ctx.fillRect(halfW * 0.22, peak[1] + roof * 0.18, Math.max(2.2, halfW * 0.16), roof * 0.42);
+}
+
+function drawShop(b, pulse) {
+  const scale = camera.zoom * pulse;
+  const halfW = b.w * 0.58 * scale;
+  const halfD = b.h * 0.46 * scale;
+  const wall = Math.min(b.w, b.h) * 0.34 * scale;
+  const rise = wall * 1.15;
+  const overhang = 1.24;
+  drawGroundShadow(halfW * 1.5, halfD * 0.4);
+  drawWalls(halfW, halfD, wall, b.color);
+
+  const eF = [0, halfD * overhang - wall + rise * 0.08];
+  const eR = [halfW * overhang, -wall - rise * 0.35];
+  const eB = [0, -halfD * overhang - wall - rise];
+  const eL = [-halfW * overhang, -wall - rise * 0.35];
+  fillPoly([eL, eB, eF], shade(b.color, 0.58));
+  fillPoly([eR, eF, eB], shade(b.color, 0.76));
+}
+
+function drawPine(spread) {
+  drawGroundShadow(spread * 0.78, spread * 0.24);
+  const trunkW = Math.max(1.6, spread * 0.14);
+  ctx.fillStyle = "#6b442c";
+  ctx.fillRect(-trunkW / 2, -spread * 0.08, trunkW, spread * 0.62);
+
+  const tiers = [
+    { top: -spread * 0.42, halfW: spread * 0.92, base: spread * 0.16, dark: "#245c30", light: "#3d8a46" },
+    { top: -spread * 0.86, halfW: spread * 0.66, base: -spread * 0.22, dark: "#2f7340", light: "#58a85e" },
+    { top: -spread * 1.24, halfW: spread * 0.38, base: -spread * 0.58, dark: "#3c8c4c", light: "#7ec87a" },
+  ];
+  for (const tier of tiers) {
+    fillPoly(
+      [
+        [0, tier.top],
+        [-tier.halfW, tier.base],
+        [0, tier.base + spread * 0.05],
+      ],
+      tier.dark
+    );
+    fillPoly(
+      [
+        [0, tier.top],
+        [tier.halfW, tier.base],
+        [0, tier.base + spread * 0.05],
+      ],
+      tier.light
+    );
+  }
+}
+
+function drawIsoBuilding(b, pulse) {
+  if (b.type === "tower") {
+    drawPine(Math.max(b.w, b.h) * 0.72 * camera.zoom * pulse);
+    return;
+  }
+  if (b.type === "shop") {
+    drawShop(b, pulse);
+    return;
+  }
+  drawHouse(b, pulse);
+}
+
 function drawTreeAt(center) {
-  const scale = camera.zoom;
   ctx.save();
   ctx.translate(center.x, center.y);
-  ctx.fillStyle = shade("#8b5a2b", 0.95);
-  ctx.fillRect(-1.2 * scale, 0, 2.4 * scale, 5 * scale);
-  ctx.fillStyle = fillPatternOrColor(textures.park, "#68c56a");
-  ctx.beginPath();
-  ctx.arc(0, -2 * scale, 5.5 * scale, 0, Math.PI * 2);
-  ctx.fill();
+  drawPine(Math.max(8, 7 * camera.zoom));
   ctx.restore();
 }
 
@@ -646,21 +720,6 @@ function drawBuildings() {
     ctx.save();
     ctx.translate(center.x, center.y);
     drawIsoBuilding(b, pulse);
-    if (flashing) {
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
-      const scale = camera.zoom * pulse;
-      const halfW = b.w * 0.55 * scale;
-      const halfD = b.h * 0.45 * scale;
-      const height = Math.max(b.w, b.h) * 0.9 * scale;
-      ctx.beginPath();
-      ctx.moveTo(0, -halfD - height);
-      ctx.lineTo(halfW, -height);
-      ctx.lineTo(0, halfD - height);
-      ctx.lineTo(-halfW, -height);
-      ctx.closePath();
-      ctx.stroke();
-    }
     ctx.restore();
   }
 }
@@ -817,12 +876,7 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.fillStyle = spec.jet;
     ctx.fillRect(-r * 0.06, -r * 0.72, r * 0.12, r * 0.62);
   } else {
-    ctx.fillStyle = spec.trunk;
-    ctx.fillRect(-r * 0.1, -r * 0.05, r * 0.2, r * 0.55);
-    ctx.fillStyle = fillPatternOrColor(textures.park, spec.color);
-    ctx.beginPath();
-    ctx.arc(0, -r * 0.28, r * 0.48, 0, Math.PI * 2);
-    ctx.fill();
+    drawPine(r);
   }
 
   if (invalid) {
