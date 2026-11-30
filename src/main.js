@@ -1,18 +1,15 @@
 import * as THREE from "three";
 import { CarSystem } from "./cars.js";
 import { mapMat } from "./materials.js";
+import { PropPlacer } from "./props.js";
 import { RoadNetwork } from "./roads.js";
-import { makeHouse, makeTree } from "./shapes.js";
 import { resolveStrokeStart, snapSegmentWithConnect } from "./snap.js";
 import {
   CAMERA_FRUSTUM,
   CELL_L,
-  HOUSE_FOOTPRINT,
-  ROAD_WIDTH,
   ZOOM_MAX,
   ZOOM_MIN,
   ZOOM_WHEEL_STEP,
-  motion,
   tokens,
 } from "./tokens.js";
 
@@ -53,8 +50,9 @@ const roads = new RoadNetwork(scene);
 const cars = new CarSystem(scene);
 const props = new THREE.Group();
 scene.add(props);
+const placer = new PropPlacer(props, () => roads.segments);
 
-seedStarterProps();
+seedStarter();
 
 const pointer = new THREE.Vector2();
 const raycaster = new THREE.Raycaster();
@@ -85,7 +83,6 @@ canvas.addEventListener(
   "wheel",
   (e) => {
     e.preventDefault();
-    // deltaY > 0 → zoom out (larger frustum)
     frustum = Math.min(
       ZOOM_MAX,
       Math.max(ZOOM_MIN, frustum * (1 + e.deltaY * ZOOM_WHEEL_STEP))
@@ -134,7 +131,7 @@ canvas.addEventListener("pointerup", (e) => {
     const seg = roads.commit(start, snapped);
     if (seg) {
       cars.onRoadAdded(seg, roads);
-      maybePlaceProps(seg);
+      placer.fillBesideSegment(seg);
     }
   }
   start = null;
@@ -149,8 +146,8 @@ canvas.addEventListener("pointercancel", () => {
   roads.clearPreview();
 });
 
-function seedStarterProps() {
-  // Seed road so the starter house sits beside a ribbon, not floating alone.
+/** Seed a short road only; houses fill empty pockets beside it (not fixed coords). */
+function seedStarter() {
   const seedStart = { x: -CELL_L, z: 0 };
   const seedSnap = {
     end: { x: CELL_L, z: 0 },
@@ -160,43 +157,10 @@ function seedStarterProps() {
     diagonal: false,
   };
   const seedSeg = roads.commit(seedStart, seedSnap);
-  if (seedSeg) cars.onRoadAdded(seedSeg, roads);
-
-  const side = ROAD_WIDTH * 0.5 + HOUSE_FOOTPRINT * 0.72;
-  const house = makeHouse();
-  house.position.set(0, 0, side);
-  house.rotation.y = 0;
-  props.add(house);
-
-  const tree = makeTree();
-  tree.position.set(CELL_L * 0.55, 0, -side);
-  props.add(tree);
-}
-
-function maybePlaceProps(seg) {
-  if (Math.random() > 0.45) return;
-  const side = Math.random() < 0.5 ? 1 : -1;
-  const along = 0.35 + Math.random() * 0.3;
-  const nx = -Math.sin(seg.angle);
-  const nz = Math.cos(seg.angle);
-  const offset = ROAD_WIDTH * 0.5 + HOUSE_FOOTPRINT * 0.75;
-  const x =
-    seg.start.x + (seg.end.x - seg.start.x) * along + nx * side * offset;
-  const z =
-    seg.start.z + (seg.end.z - seg.start.z) * along + nz * side * offset;
-  const obj = Math.random() < 0.7 ? makeHouse() : makeTree();
-  obj.position.set(x, 0, z);
-  obj.rotation.y = -seg.angle + (side < 0 ? Math.PI : 0);
-  obj.scale.setScalar(0.92);
-  props.add(obj);
-  const t0 = performance.now();
-  const animate = (now) => {
-    const u = Math.min(1, (now - t0) / motion.snapAttachMs);
-    const s = 0.92 * (0.88 + 0.12 * motion.easeOut(u));
-    obj.scale.setScalar(s);
-    if (u < 1) requestAnimationFrame(animate);
-  };
-  requestAnimationFrame(animate);
+  if (seedSeg) {
+    cars.onRoadAdded(seedSeg, roads);
+    placer.fillBesideSegment(seedSeg, 8);
+  }
 }
 
 let prev = performance.now();

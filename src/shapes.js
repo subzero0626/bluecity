@@ -4,70 +4,66 @@ import { HOUSE_FOOTPRINT, ROAD_WIDTH, tokens } from "./tokens.js";
 
 const H = HOUSE_FOOTPRINT;
 
-/** House: box + triangular roof. Footprint = HOUSE_FOOTPRINT (smaller than CELL_L). */
+/** Solid-color house: one blue box + same-color roof prism. No texture. */
 export function makeHouse() {
   const group = new THREE.Group();
   const w = H;
   const d = H * 0.78;
-  const h = H * 0.55;
+  const h = H * 0.5;
+  const mat = propMat(tokens.building);
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), propMat(tokens.building));
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   body.position.y = h / 2;
   group.add(body);
 
-  const roofH = H * 0.36;
-  const roof = new THREE.Mesh(
-    prismRoof(w * 1.05, roofH, d * 1.05),
-    propMat(tokens.accent)
-  );
+  const roofH = H * 0.32;
+  const roof = new THREE.Mesh(prismRoof(w * 1.02, roofH, d * 1.02), mat);
   roof.position.y = h + roofH / 2;
   group.add(roof);
 
-  const shadow = new THREE.Mesh(
-    new THREE.BoxGeometry(w * 1.05, 0.02, d * 1.15),
-    mapMat(tokens.shadow)
-  );
-  shadow.position.set(H * 0.06, 0.01, -H * 0.06);
-  group.add(shadow);
-
+  group.userData.radius = Math.hypot(w, d) * 0.55;
   return group;
 }
 
-/** Tree: thin stick + small box crown. */
+/** Solid-color tree: stick + box crown, one building blue. */
 export function makeTree() {
   const group = new THREE.Group();
-  const trunkH = H * 0.32;
+  const mat = propMat(tokens.building);
+  const trunkH = H * 0.28;
   const trunk = new THREE.Mesh(
     new THREE.BoxGeometry(H * 0.07, trunkH, H * 0.07),
-    propMat(tokens.ink)
+    mat
   );
   trunk.position.y = trunkH / 2;
   group.add(trunk);
 
-  const crownS = H * 0.3;
-  const crown = new THREE.Mesh(
-    new THREE.BoxGeometry(crownS, crownS, crownS),
-    propMat(tokens.building)
-  );
+  const crownS = H * 0.28;
+  const crown = new THREE.Mesh(new THREE.BoxGeometry(crownS, crownS, crownS), mat);
   crown.position.y = trunkH + crownS * 0.45;
   group.add(crown);
+
+  group.userData.radius = crownS * 0.75;
   return group;
 }
 
 /**
- * Mini Metro–style car: one tiny solid bar only (no windows/wheels).
- * Sized vs road width, not house — reads as a color speck on the ribbon.
+ * Mini Metro scale: tiny solid 3D bar (capsule = rounded box feel).
  */
 export function makeCar(color = tokens.car) {
-  const len = ROAD_WIDTH * 0.42;
-  const wid = ROAD_WIDTH * 0.28;
-  const ht = ROAD_WIDTH * 0.16;
+  const radius = ROAD_WIDTH * 0.11;
+  const cyl = Math.max(0.01, ROAD_WIDTH * 0.22);
   const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(len, ht, wid),
+    new THREE.CapsuleGeometry(radius, cyl, 3, 6),
     mapMat(color)
   );
-  mesh.position.y = ht * 0.55 + 0.04;
+  mesh.rotation.z = Math.PI / 2;
+  mesh.position.y = radius + 0.05;
+  mesh.userData.radius = radius;
   return mesh;
+}
+
+export function houseClearRadius() {
+  return H * 0.7;
 }
 
 function prismRoof(width, height, depth) {

@@ -5,7 +5,15 @@ import { motion, ROAD_WIDTH, tokens } from "./tokens.js";
 
 const ROAD_Y = 0.03;
 const EDGE_PAD = 0.1;
+const HALF = ROAD_WIDTH / 2;
+const EDGE_HALF = HALF + EDGE_PAD / 2;
 
+/**
+ * Roads as one visual ribbon network:
+ * - each segment = flat rectangle (no end caps)
+ * - each vertex = one round joint disk (fills V-gaps at bends)
+ * Disks are deduped by position so joins read as a single continuous ribbon.
+ */
 export class RoadNetwork {
   constructor(scene) {
     this.scene = scene;
@@ -17,19 +25,31 @@ export class RoadNetwork {
     this.preview.visible = false;
     this.group.add(this.preview);
 
+    this.joints = new THREE.Group();
+    this.group.add(this.joints);
+    /** @type {Map<string, THREE.Group>} */
+    this._jointByKey = new Map();
+
     this._pops = [];
   }
 
-  /** Live snap preview: already locked to 45° + integer cells while dragging. */
   setPreview(start, snapped) {
     if (!snapped || snapped.cells < 1) {
       this.preview.visible = false;
       return;
     }
-    rebuildRibbon(this.preview, snapped.length, true);
+    // Preview lives at origin; place ribbon + end disks in world via children.
+    clearGroup(this.preview);
+    const ribbon = new THREE.Group();
+    rebuildRectRibbon(ribbon, snapped.length, true);
     const mid = midpoint(start, snapped.end);
-    this.preview.position.set(mid.x, ROAD_Y, mid.z);
-    this.preview.rotation.y = -snapped.angle;
+    ribbon.position.set(mid.x, ROAD_Y, mid.z);
+    ribbon.rotation.y = -snapped.angle;
+    this.preview.add(ribbon);
+    this.preview.add(makeJointDisk(start, true));
+    this.preview.add(makeJointDisk(snapped.end, true));
+    this.preview.position.set(0, 0, 0);
+    this.preview.rotation.set(0, 0, 0);
     this.preview.scale.setScalar(1);
     this.preview.visible = true;
   }
@@ -42,11 +62,11 @@ export class RoadNetwork {
     if (!snapped || snapped.cells < 1) return null;
 
     const mesh = new THREE.Group();
-    rebuildRibbon(mesh, snapped.length, false);
+    rebuildRectRibbon(mesh, snapped.length, false);
     const mid = midpoint(start, snapped.end);
     mesh.position.set(mid.x, ROAD_Y, mid.z);
     mesh.rotation.y = -snapped.angle;
-    mesh.scale.setScalar(0.94);
+    mesh.scale.setScalar(0.96);
     this.group.add(mesh);
 
     const seg = {
@@ -59,6 +79,8 @@ export class RoadNetwork {
       mesh,
     };
     this.segments.push(seg);
+    this._ensureJoint(start);
+    this._ensureJoint(snapped.end);
     this._pops.push({ mesh, t: 0 });
     this.clearPreview();
     return seg;
@@ -70,59 +92,65 @@ export class RoadNetwork {
       const pop = this._pops[i];
       pop.t += dt;
       const u = Math.min(1, pop.t / duration);
-      pop.mesh.scale.setScalar(0.94 + 0.06 * motion.easeOut(u));
+      pop.mesh.scale.setScalar(0.96 + 0.04 * motion.easeOut(u));
       if (u >= 1) this._pops.splice(i, 1);
     }
   }
+
+  _ensureJoint(point) {
+    const key = `${point.x.toFixed(3)},${point.z.toFixed(3)}`;
+    if (this._jointByKey.has(key)) return;
+    const joint = makeJointDisk(point);
+    this.joints.add(joint);
+    this._jointByKey.set(key, joint);
+  }
 }
 
-/**
- * One continuous stadium Shape (edge + fill) — no separate join disks/caps
- * that stack into bumpy circles at ends and bends.
- */
-function rebuildRibbon(group, length, preview) {
+/** Flat rectangle ribbon (edge + fill). Ends are open — joints cover corners. */
+function rebuildRectRibbon(group, length, preview) {
   clearGroup(group);
-  const bodyLen = Math.max(ROAD_WIDTH, length);
-  const halfW = ROAD_WIDTH / 2;
-
+  const len = Math.max(0.05, length);
   const edge = new THREE.Mesh(
-    stadiumGeometry(bodyLen, halfW + EDGE_PAD / 2),
+    new THREE.BoxGeometry(len, 0.028, ROAD_WIDTH + EDGE_PAD),
     mapMat(preview ? tokens.accent : tokens.roadEdge, {
       transparent: preview,
       opacity: preview ? 0.45 : 1,
     })
   );
-  edge.rotation.x = -Math.PI / 2;
-  edge.position.y = 0;
-  group.add(edge);
-
   const fill = new THREE.Mesh(
-    stadiumGeometry(bodyLen, halfW),
+    new THREE.BoxGeometry(len, 0.034, ROAD_WIDTH),
     mapMat(preview ? tokens.accent : tokens.road, {
       transparent: preview,
       opacity: preview ? 0.32 : 1,
     })
   );
-  fill.rotation.x = -Math.PI / 2;
   fill.position.y = 0.004;
+  group.add(edge);
   group.add(fill);
-
-  group.userData.length = bodyLen;
+  group.userData.length = len;
 }
 
-/** Stadium in XY (length along X); rotate -X→floor for XZ ribbon. */
-function stadiumGeometry(length, radius) {
-  const shape = new THREE.Shape();
-  const l = Math.max(length, radius * 2 + 0.001);
-  const r = radius;
-  const x0 = -l / 2 + r;
-  const x1 = l / 2 - r;
-  shape.moveTo(x0, -r);
-  shape.lineTo(x1, -r);
-  shape.absarc(x1, 0, r, -Math.PI / 2, Math.PI / 2, false);
-  shape.lineTo(x0, r);
-  shape.absarc(x0, 0, r, Math.PI / 2, (3 * Math.PI) / 2, false);
-  return new THREE.ShapeGeometry(shape, 20);
+function makeJointDisk(point, preview = false) {
+  const g = new THREE.Group();
+  const edge = new THREE.Mesh(
+    new THREE.CylinderGeometry(EDGE_HALF, EDGE_HALF, 0.028, 28),
+    mapMat(preview ? tokens.accent : tokens.roadEdge, {
+      transparent: preview,
+      opacity: preview ? 0.45 : 1,
+    })
+  );
+  edge.position.set(point.x, ROAD_Y, point.z);
+  const fill = new THREE.Mesh(
+    new THREE.CylinderGeometry(HALF, HALF, 0.034, 28),
+    mapMat(preview ? tokens.accent : tokens.road, {
+      transparent: preview,
+      opacity: preview ? 0.32 : 1,
+    })
+  );
+  fill.position.set(point.x, ROAD_Y + 0.004, point.z);
+  g.add(edge);
+  g.add(fill);
+  return g;
 }
 
 function clearGroup(group) {

@@ -34,7 +34,8 @@ export const CELL_DIAG = CELL_L * Math.SQRT2;
 export const ROAD_WIDTH = HOUSE_FOOTPRINT * 0.58;
 export const ANGLE_STEP_DEG = 45;
 export const MIN_CELLS = 1;
-export const MAX_CELLS = 12;
+/** One stroke max length in cells (ortho or diagonal steps). */
+export const MAX_CELLS = 3;
 export const CONNECT_RADIUS = CELL_L * 0.55;
 
 /** Orthographic half-extent (smaller = zoomed in). */
