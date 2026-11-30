@@ -1,5 +1,5 @@
 /**
- * From docs/design-tokens.md (read-only). Temp fallback removed.
+ * From docs/design-tokens.md (read-only).
  * Hex → Three.js 0xRRGGBB.
  */
 export const tokens = {
@@ -16,17 +16,20 @@ export const tokens = {
   shadow: 0xe3e5e8,
 };
 
-/** Orthogonal cell L ≈ house width. Diagonal cell = L * √2. */
-export const CELL_L = 1.6;
+/**
+ * Orthogonal cell L ≈ house width (play-tuned; was 1.6 and felt huge).
+ * Diagonal cell = L * √2 (1:1:√2).
+ */
+export const CELL_L = 1.0;
 export const CELL_DIAG = CELL_L * Math.SQRT2;
 
-export const ROAD_WIDTH = 0.95;
+export const ROAD_WIDTH = 0.72;
 export const ANGLE_STEP_DEG = 45;
 export const MIN_CELLS = 1;
-/** One stroke max: house-width cells (ortho L / diag L√2 counted per step). */
-export const MAX_CELLS = 8;
+/** One stroke max: cells counted per step (ortho L / diag L√2). */
+export const MAX_CELLS = 12;
 /** Grab radius for attaching to existing road ends / edge cell points. */
-export const CONNECT_RADIUS = CELL_L * 0.65;
+export const CONNECT_RADIUS = CELL_L * 0.7;
 
 /** Motion from design-tokens.md — short, no bounce/glow. */
 export const motion = {
@@ -34,10 +37,8 @@ export const motion = {
   snapAttachMs: 200,
   buttonMs: 90,
   buttonReleaseMs: 120,
-  /** cubic-bezier(0.22, 0.9, 0.3, 1) sampled in JS */
   easeOut: (t) => {
     const u = Math.min(1, Math.max(0, t));
-    // Approximate strong ease-out matching 0.22,0.9,0.3,1
     return 1 - Math.pow(1 - u, 2.6);
   },
   carSpeed: 1.35,
