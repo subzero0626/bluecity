@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { mapMat, propMat } from "./materials.js";
 import { HOUSE_FOOTPRINT, ROAD_WIDTH, tokens } from "./tokens.js";
-import { mapMat } from "./materials.js";
 
 const H = HOUSE_FOOTPRINT;
 
