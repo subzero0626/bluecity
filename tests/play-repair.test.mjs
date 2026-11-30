@@ -324,6 +324,7 @@ clearAll();
     state.buildings.push({ id: `b${n}`, type: "house", center: { x: n, y: 0 }, w: 12, h: 10 });
   }
   state.intersections.push({ id: "i1", point: { x: 0, y: 0 }, roadIds: [] });
+  state.roadMeter = 3;
   const progress = getProgress();
   assert.equal(progress.roads, 3);
   assert.equal(progress.buildings, 3);
@@ -331,9 +332,27 @@ clearAll();
   assert.equal(progress.goalDone, 7, "3/5, 3/10, and 1/2 count as 7 toward the stage");
   assert.equal(progress.goalTotal, 17);
   state.roads.shift();
+  state.roadMeter = 2;
   const after = getProgress();
   assert.equal(after.roads, 2);
   assert.equal(after.goalDone, 6);
+}
+
+clearAll();
+
+{
+  addRoad({ x: 0, y: 0 }, { x: 180, y: 0 });
+  addRoad({ x: 40, y: -70 }, { x: 40, y: 70 });
+  const shown = getProgress().roads;
+  const pieces = state.roads.length;
+  assert.equal(shown, 2);
+  assert.ok(pieces > shown);
+  let drag = createRoadDrag({ x: 120, y: -60 });
+  drag = updateRoadDrag(drag, { x: 120, y: 60 }, 15);
+  const drawn = commitRoadDrag(drag);
+  assert.equal(drawn.ok, true);
+  assert.equal(getProgress().roads, shown + 1, "one stroke raises the road count by one");
+  assert.ok(state.roads.length > pieces, "the crossing still splits the roads");
 }
 
 console.log("All play repair tests passed");

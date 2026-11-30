@@ -51,12 +51,14 @@ addRoad({ x: 0, y: 0 }, { x: 80, y: 0 });
 addRoad({ x: 40, y: -40 }, { x: 40, y: 40 });
 assert.ok(state.intersections.length >= 1);
 assert.ok(crosswalksFor(state.intersections, state.roads).length >= 4);
+const beforeShown = getProgress().roads;
 const beforePieces = state.roads.length;
 const horizontal = state.roads.filter((road) => Math.abs(road.start.y - road.end.y) < 0.01);
 assert.ok(horizontal.length >= 2);
 const onePiece = horizontal[0].id;
 assert.equal(eraseRoad(onePiece).ok, true);
-assert.equal(getProgress().roads, beforePieces - 1, "removing one piece lowers the road count");
+assert.equal(getProgress().roads, beforeShown - 1, "removing one piece lowers the road count");
+assert.equal(state.roads.length, beforePieces - 1);
 for (const road of state.roads.filter((item) => Math.abs(item.start.y - item.end.y) < 0.01)) {
   assert.equal(eraseRoad(road.id).ok, true);
 }
@@ -64,8 +66,7 @@ assert.equal(state.intersections.length, 0);
 assert.equal(crosswalksFor(state.intersections, state.roads).length, 0);
 assert.ok(state.roads.length >= 2);
 assert.equal(state.roadStrokes, 2);
-assert.equal(getProgress().roads, state.roads.length);
-assert.ok(getProgress().roads < beforePieces, "the removed trunk is not still counted");
+assert.ok(getProgress().roads < beforeShown, "the removed trunk is not still counted");
 assert.equal(roadAt({ x: 400, y: 400 }), null);
 
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");

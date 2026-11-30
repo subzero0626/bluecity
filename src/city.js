@@ -7,7 +7,7 @@ import {
 } from "./geometry.js";
 import { boxesOverlap, buildingBox, findBuildingCenter, roadTooClose } from "./placement.js";
 import { finalizeDragPoints } from "./road-drag.js";
-import { nextId, recordRoadStroke, state } from "./state.js";
+import { nextId, noteRoadErased, noteRoadsDrawn, recordRoadStroke, state } from "./state.js";
 
 // Colors/textures align with UI#1 tokens / flat swatches (house/office/market).
 const BUILDING_TYPES = [
@@ -375,6 +375,7 @@ export function addRoad(start, end) {
   const buildingsAdded = spawnBuildingsForRoad(road, BUILDINGS_PER_STROKE);
   recomputeIntersections();
   settleBuildings();
+  noteRoadsDrawn(1);
 
   return { ok: true, buildingsAdded, strokes: state.roadStrokes, segments: state.roads.length };
 }
@@ -417,6 +418,7 @@ export function commitRoadDrag(drag) {
   recordRoadStroke();
   recomputeIntersections();
   settleBuildings();
+  noteRoadsDrawn(parts.length);
   return { ok: true, buildingsAdded, strokes: state.roadStrokes, segments: state.roads.length };
 }
 
@@ -443,5 +445,6 @@ export function eraseRoad(id) {
   }
   state.roads.splice(index, 1);
   recomputeIntersections();
+  noteRoadErased();
   return { ok: true, segments: state.roads.length };
 }

@@ -82,8 +82,8 @@ check("4) progress metrics expose goals", () => {
   addRoad({ x: 0, y: 0 }, { x: 80, y: 0 });
   addRoad({ x: 20, y: -40 }, { x: 20, y: 40 });
   const progress = getProgress();
-  assert.equal(progress.roads, progress.segments);
-  assert.ok(progress.roads > 2, "a crossing leaves more than one piece on screen");
+  assert.equal(progress.roads, 2, "two strokes count as two roads even after a crossing splits them");
+  assert.ok(progress.segments > progress.roads, "the crossing still splits the geometry");
   assert.equal(progress.goalTotal, 17);
   assert.equal(
     progress.goalDone,
@@ -181,8 +181,9 @@ check("9) Top5: next stage, labels, saves, stroke count", () => {
   clearAll();
   addRoad({ x: 0, y: 0 }, { x: 100, y: 0 });
   addRoad({ x: 40, y: -50 }, { x: 40, y: 50 });
-  assert.equal(getProgress().roads, state.roads.length);
-  assert.ok(getProgress().roads > 2, "crossing should leave more than two pieces");
+  assert.equal(getProgress().roads, 2);
+  assert.ok(state.roads.length > 2, "crossing should leave more than two pieces");
+  state.roadMeter = 5;
 
   for (let n = 3; n <= 5; n += 1) {
     state.roads.push({

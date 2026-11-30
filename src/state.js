@@ -16,8 +16,9 @@ export const state = {
   decorations: [],
   ownedKinds: [],
   offeredAtStroke: 0,
-  // Lifetime drag count for offers. The HUD road number is the pieces still on screen.
+  // Lifetime drag count for offers. The HUD road number counts strokes the player drew.
   roadStrokes: 0,
+  roadMeter: 0,
   goalStage: 0,
 };
 
@@ -37,7 +38,8 @@ export function isWorldEmpty() {
     state.buildings.length === 0 &&
     state.decorations.length === 0 &&
     state.ownedKinds.length === 0 &&
-    state.roadStrokes === 0
+    state.roadStrokes === 0 &&
+    state.roadMeter === 0
   );
 }
 
@@ -49,11 +51,20 @@ export function resetState() {
   state.ownedKinds.length = 0;
   state.offeredAtStroke = 0;
   state.roadStrokes = 0;
+  state.roadMeter = 0;
   state.goalStage = 0;
 }
 
 export function recordRoadStroke() {
   state.roadStrokes += 1;
+}
+
+export function noteRoadsDrawn(count = 1) {
+  state.roadMeter += count;
+}
+
+export function noteRoadErased() {
+  state.roadMeter = Math.max(0, state.roadMeter - 1);
 }
 
 export function snapshotState() {
@@ -65,6 +76,7 @@ export function snapshotState() {
     ownedKinds: structuredClone(state.ownedKinds),
     offeredAtStroke: state.offeredAtStroke,
     roadStrokes: state.roadStrokes,
+    roadMeter: state.roadMeter,
     goalStage: state.goalStage,
     idSeed,
   };
@@ -79,6 +91,7 @@ export function restoreSnapshot(snapshot) {
   state.ownedKinds.push(...(snapshot.ownedKinds ?? []));
   state.offeredAtStroke = snapshot.offeredAtStroke ?? 0;
   state.roadStrokes = snapshot.roadStrokes ?? snapshot.roads?.length ?? 0;
+  state.roadMeter = snapshot.roadMeter ?? snapshot.roadStrokes ?? snapshot.roads?.length ?? 0;
   state.goalStage = snapshot.goalStage ?? 0;
   idSeed = snapshot.idSeed ?? 1;
 }
@@ -212,7 +225,7 @@ export function loadState(slotId = null) {
 export function getProgress() {
   const stageIndex = Math.min(state.goalStage, GOAL_STAGES.length - 1);
   const goals = GOAL_STAGES[stageIndex];
-  const roads = state.roads.length;
+  const roads = state.roadMeter;
   const buildings = state.buildings.length;
   const intersections = state.intersections.length;
 
