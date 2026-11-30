@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mapMat } from "./materials.js";
+import { damp, dampAngle } from "./motion.js";
 import { midpoint } from "./snap.js";
 import { motion, ROAD_WIDTH, tokens } from "./tokens.js";
 
@@ -9,10 +10,8 @@ const HALF = ROAD_WIDTH / 2;
 const EDGE_HALF = HALF + EDGE_PAD / 2;
 
 /**
- * Roads as one visual ribbon network:
- * - each segment = flat rectangle (no end caps)
- * - each vertex = one round joint disk (fills V-gaps at bends)
- * Disks are deduped by position so joins read as a single continuous ribbon.
+ * Rect segments + deduped round joints.
+ * Preview / snap-attach use token ease-out damp (no bounce).
  */
 export class RoadNetwork {
   constructor(scene) {
@@ -24,37 +23,58 @@ export class RoadNetwork {
     this.preview = new THREE.Group();
     this.preview.visible = false;
     this.group.add(this.preview);
+    this._previewRibbon = new THREE.Group();
+    this.preview.add(this._previewRibbon);
+    this._previewJointA = makeJointDisk({ x: 0, z: 0 }, true);
+    this._previewJointB = makeJointDisk({ x: 0, z: 0 }, true);
+    this.preview.add(this._previewJointA);
+    this.preview.add(this._previewJointB);
 
     this.joints = new THREE.Group();
     this.group.add(this.joints);
-    /** @type {Map<string, THREE.Group>} */
     this._jointByKey = new Map();
 
     this._pops = [];
+    this._jointPops = [];
+    this._previewTarget = null;
+    this._previewState = {
+      x: 0,
+      z: 0,
+      length: 1,
+      angle: 0,
+      ax: 0,
+      az: 0,
+      bx: 0,
+      bz: 0,
+    };
   }
 
   setPreview(start, snapped) {
     if (!snapped || snapped.cells < 1) {
+      this._previewTarget = null;
       this.preview.visible = false;
       return;
     }
-    // Preview lives at origin; place ribbon + end disks in world via children.
-    clearGroup(this.preview);
-    const ribbon = new THREE.Group();
-    rebuildRectRibbon(ribbon, snapped.length, true);
     const mid = midpoint(start, snapped.end);
-    ribbon.position.set(mid.x, ROAD_Y, mid.z);
-    ribbon.rotation.y = -snapped.angle;
-    this.preview.add(ribbon);
-    this.preview.add(makeJointDisk(start, true));
-    this.preview.add(makeJointDisk(snapped.end, true));
-    this.preview.position.set(0, 0, 0);
-    this.preview.rotation.set(0, 0, 0);
-    this.preview.scale.setScalar(1);
+    this._previewTarget = {
+      x: mid.x,
+      z: mid.z,
+      length: snapped.length,
+      angle: -snapped.angle,
+      ax: start.x,
+      az: start.z,
+      bx: snapped.end.x,
+      bz: snapped.end.z,
+    };
+    if (!this.preview.visible) {
+      Object.assign(this._previewState, this._previewTarget);
+      this._applyPreviewState();
+    }
     this.preview.visible = true;
   }
 
   clearPreview() {
+    this._previewTarget = null;
     this.preview.visible = false;
   }
 
@@ -66,7 +86,7 @@ export class RoadNetwork {
     const mid = midpoint(start, snapped.end);
     mesh.position.set(mid.x, ROAD_Y, mid.z);
     mesh.rotation.y = -snapped.angle;
-    mesh.scale.setScalar(0.96);
+    mesh.scale.setScalar(0.92);
     this.group.add(mesh);
 
     const seg = {
@@ -87,26 +107,58 @@ export class RoadNetwork {
   }
 
   update(dt) {
+    if (this._previewTarget && this.preview.visible) {
+      const t = this._previewTarget;
+      const s = this._previewState;
+      const hl = motion.previewHalfLifeMs;
+      s.x = damp(s.x, t.x, hl, dt);
+      s.z = damp(s.z, t.z, hl, dt);
+      s.length = damp(s.length, t.length, hl, dt);
+      s.angle = dampAngle(s.angle, t.angle, hl, dt);
+      s.ax = damp(s.ax, t.ax, hl, dt);
+      s.az = damp(s.az, t.az, hl, dt);
+      s.bx = damp(s.bx, t.bx, hl, dt);
+      s.bz = damp(s.bz, t.bz, hl, dt);
+      this._applyPreviewState();
+    }
+
     const duration = motion.snapAttachMs / 1000;
     for (let i = this._pops.length - 1; i >= 0; i--) {
       const pop = this._pops[i];
       pop.t += dt;
       const u = Math.min(1, pop.t / duration);
-      pop.mesh.scale.setScalar(0.96 + 0.04 * motion.easeOut(u));
+      pop.mesh.scale.setScalar(0.92 + 0.08 * motion.easeOut(u));
       if (u >= 1) this._pops.splice(i, 1);
     }
+    for (let i = this._jointPops.length - 1; i >= 0; i--) {
+      const pop = this._jointPops[i];
+      pop.t += dt;
+      const u = Math.min(1, pop.t / duration);
+      pop.mesh.scale.setScalar(0.86 + 0.14 * motion.easeOut(u));
+      if (u >= 1) this._jointPops.splice(i, 1);
+    }
+  }
+
+  _applyPreviewState() {
+    const s = this._previewState;
+    rebuildRectRibbon(this._previewRibbon, s.length, true);
+    this._previewRibbon.position.set(s.x, ROAD_Y, s.z);
+    this._previewRibbon.rotation.y = s.angle;
+    placeJointDisk(this._previewJointA, s.ax, s.az);
+    placeJointDisk(this._previewJointB, s.bx, s.bz);
   }
 
   _ensureJoint(point) {
     const key = `${point.x.toFixed(3)},${point.z.toFixed(3)}`;
     if (this._jointByKey.has(key)) return;
-    const joint = makeJointDisk(point);
+    const joint = makeJointDisk(point, false);
+    joint.scale.setScalar(0.86);
     this.joints.add(joint);
     this._jointByKey.set(key, joint);
+    this._jointPops.push({ mesh: joint, t: 0 });
   }
 }
 
-/** Flat rectangle ribbon (edge + fill). Ends are open — joints cover corners. */
 function rebuildRectRibbon(group, length, preview) {
   clearGroup(group);
   const len = Math.max(0.05, length);
@@ -127,7 +179,6 @@ function rebuildRectRibbon(group, length, preview) {
   fill.position.y = 0.004;
   group.add(edge);
   group.add(fill);
-  group.userData.length = len;
 }
 
 function makeJointDisk(point, preview = false) {
@@ -139,7 +190,6 @@ function makeJointDisk(point, preview = false) {
       opacity: preview ? 0.45 : 1,
     })
   );
-  edge.position.set(point.x, ROAD_Y, point.z);
   const fill = new THREE.Mesh(
     new THREE.CylinderGeometry(HALF, HALF, 0.034, 28),
     mapMat(preview ? tokens.accent : tokens.road, {
@@ -147,10 +197,15 @@ function makeJointDisk(point, preview = false) {
       opacity: preview ? 0.32 : 1,
     })
   );
-  fill.position.set(point.x, ROAD_Y + 0.004, point.z);
+  fill.position.y = 0.004;
   g.add(edge);
   g.add(fill);
+  placeJointDisk(g, point.x, point.z);
   return g;
+}
+
+function placeJointDisk(group, x, z) {
+  group.position.set(x, ROAD_Y, z);
 }
 
 function clearGroup(group) {
