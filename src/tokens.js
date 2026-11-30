@@ -1,6 +1,7 @@
 /**
  * From docs/design-tokens.md (read-only).
  * Hex → Three.js 0xRRGGBB.
+ * Size ratios: road / house / car vs cell L.
  */
 export const tokens = {
   bg: 0xffffff,
@@ -15,10 +16,22 @@ export const tokens = {
   shadow: 0xe3e5e8,
 };
 
-export const HOUSE_FOOTPRINT = 1.75;
-export const CELL_L = HOUSE_FOOTPRINT * 2.5;
+/** Orthogonal cell L — house reads clearly shorter than one cell. */
+export const CELL_L = 4.375;
 export const CELL_DIAG = CELL_L * Math.SQRT2;
-export const ROAD_WIDTH = HOUSE_FOOTPRINT * 0.58;
+
+/**
+ * design-tokens.md «크기 비율» / «도로 폭 vs L»
+ * --size-house-footprint 0.45L
+ * --size-road-width      0.55L  (≥ house, ribbon reads as map element)
+ * --size-car             0.12L  (≤ ~0.22 × road-width)
+ */
+export const HOUSE_FOOTPRINT = CELL_L * 0.45;
+export const ROAD_WIDTH = CELL_L * 0.55;
+export const SIZE_CAR = CELL_L * 0.12;
+/** --size-car-vs-road upper bound */
+export const SIZE_CAR_VS_ROAD = 0.22;
+
 export const ANGLE_STEP_DEG = 45;
 export const MIN_CELLS = 1;
 export const MAX_CELLS = 3;

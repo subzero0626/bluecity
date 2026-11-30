@@ -1,6 +1,13 @@
 import * as THREE from "three";
 import { mapMat, propMat } from "./materials.js";
-import { HOUSE_FOOTPRINT, ROAD_WIDTH, tokens } from "./tokens.js";
+import {
+  CELL_L,
+  HOUSE_FOOTPRINT,
+  ROAD_WIDTH,
+  SIZE_CAR,
+  SIZE_CAR_VS_ROAD,
+  tokens,
+} from "./tokens.js";
 
 const H = HOUSE_FOOTPRINT;
 
@@ -9,7 +16,8 @@ export function makeHouse() {
   const group = new THREE.Group();
   const w = H;
   const d = H * 0.78;
-  const h = H * 0.5;
+  // --size-house-height 0.35L
+  const h = CELL_L * 0.35;
   const mat = propMat(tokens.building);
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -47,11 +55,13 @@ export function makeTree() {
 }
 
 /**
- * Mini Metro scale: tiny solid 3D bar (capsule = rounded box feel).
+ * Mini Metro scale: tiny solid bar — --size-car 0.12L, ≤ 0.22 × road width.
  */
 export function makeCar(color = tokens.car) {
-  const radius = ROAD_WIDTH * 0.11;
-  const cyl = Math.max(0.01, ROAD_WIDTH * 0.22);
+  const maxByRoad = ROAD_WIDTH * SIZE_CAR_VS_ROAD;
+  const size = Math.min(SIZE_CAR, maxByRoad);
+  const radius = size * 0.28;
+  const cyl = Math.max(0.01, size - 2 * radius);
   const mesh = new THREE.Mesh(
     new THREE.CapsuleGeometry(radius, cyl, 3, 6),
     mapMat(color)
