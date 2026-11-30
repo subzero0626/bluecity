@@ -3,10 +3,26 @@
   --color-road: #eef3f8;
   --color-road-edge: #a8c0d8;
   --color-building: #5b8def;
+  --color-building-point-a: #3d6fd4;
+  --color-building-point-b: #7aa8f5;
   --color-car: #2b5ea8;
   --color-accent: #1e6fff;
+  --color-water: #c5d9e8;
+  --color-park: #d8e4f0;
+  --color-tree: #6b8fb5;
   --color-ink: #1a2b3c;
   --color-shadow: rgba(26, 43, 60, 0.12);
+
+  --building-mix-base: 0.7;
+  --building-mix-point-a: 0.18;
+  --building-mix-point-b: 0.12;
+
+  --density-house-gap-min: 0.75;
+  --density-house-road-clear: 0.25;
+  --density-house-per-empty: 0.35;
+  --density-tree-gap-min: 0.5;
+  --density-tree-per-empty: 0.2;
+  --density-tree-near-park: 0.45;
 
   --snap-angle: 45deg;
 
@@ -17,6 +33,12 @@
   --motion-button-release: 120ms;
   --motion-hud-hover: 100ms;
   --motion-hud-select: 120ms;
+  --motion-empty-hint-in: 320ms;
+  --motion-empty-hint-pulse: 900ms;
+  --motion-empty-hint-pulse-period: 1800ms;
+  --motion-empty-hint-out: 180ms;
+  --motion-undo-fade: 160ms;
+  --motion-redo-fade: 160ms;
 
   --hud-hit: 44px;
   --hud-icon: 24px;

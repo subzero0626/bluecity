@@ -134,7 +134,8 @@ export class RoadNetwork {
       const pop = this._jointPops[i];
       pop.t += dt;
       const u = Math.min(1, pop.t / duration);
-      pop.mesh.scale.setScalar(0.86 + 0.14 * motion.easeOut(u));
+      // Cap at 1 — overshoot made join disks read as thick circle ghosts.
+      pop.mesh.scale.setScalar(0.92 + 0.08 * motion.easeOut(u));
       if (u >= 1) this._jointPops.splice(i, 1);
     }
   }
@@ -152,7 +153,7 @@ export class RoadNetwork {
     const key = `${point.x.toFixed(3)},${point.z.toFixed(3)}`;
     if (this._jointByKey.has(key)) return;
     const joint = makeJointDisk(point, false);
-    joint.scale.setScalar(0.86);
+    joint.scale.setScalar(0.92);
     this.joints.add(joint);
     this._jointByKey.set(key, joint);
     this._jointPops.push({ mesh: joint, t: 0 });
@@ -181,31 +182,31 @@ function rebuildRectRibbon(group, length, preview) {
   group.add(fill);
 }
 
+/**
+ * Fill-only plug (no edge ring). Edge+fill cylinders stacked as a
+ * concentric "ghost circle" on corners — tester B 잔영. Ribbon edges
+ * already outline the stroke; joint only closes the miter gap.
+ */
 function makeJointDisk(point, preview = false) {
   const g = new THREE.Group();
-  const edge = new THREE.Mesh(
-    new THREE.CylinderGeometry(EDGE_HALF, EDGE_HALF, 0.028, 28),
-    mapMat(preview ? tokens.accent : tokens.roadEdge, {
-      transparent: preview,
-      opacity: preview ? 0.45 : 1,
-    })
-  );
+  const r = preview ? EDGE_HALF * 0.98 : HALF * 0.98;
   const fill = new THREE.Mesh(
-    new THREE.CylinderGeometry(HALF, HALF, 0.034, 28),
+    new THREE.CylinderGeometry(r, r, 0.032, 20),
     mapMat(preview ? tokens.accent : tokens.road, {
       transparent: preview,
       opacity: preview ? 0.32 : 1,
+      depthWrite: !preview,
     })
   );
-  fill.position.y = 0.004;
-  g.add(edge);
+  // Slightly under ribbon fill to avoid z-fight rings.
+  fill.position.y = 0.001;
   g.add(fill);
   placeJointDisk(g, point.x, point.z);
   return g;
 }
 
 function placeJointDisk(group, x, z) {
-  group.position.set(x, ROAD_Y, z);
+  group.position.set(x, ROAD_Y - 0.002, z);
 }
 
 function clearGroup(group) {
