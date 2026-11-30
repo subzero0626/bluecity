@@ -662,6 +662,23 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.beginPath();
     ctx.arc(0, -r * 0.35, r * 0.28, 0, Math.PI * 2);
     ctx.fill();
+  } else if (deco.kind === "waterfall") {
+    ctx.fillStyle = spec.rock || "#8d7562";
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.72, -r * 0.05);
+    ctx.lineTo(-r * 0.38, -r * 0.9);
+    ctx.lineTo(r * 0.38, -r * 0.9);
+    ctx.lineTo(r * 0.72, -r * 0.05);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = spec.color;
+    ctx.fillRect(-r * 0.22, -r * 0.72, r * 0.44, r * 0.7);
+    ctx.fillStyle = spec.foam || "#e7fbff";
+    ctx.fillRect(-r * 0.18, -r * 0.78, r * 0.36, r * 0.08);
+    ctx.fillStyle = spec.pool || "#2f8f9e";
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.16, r * 0.7, r * 0.3, 0, 0, Math.PI * 2);
+    ctx.fill();
   } else if (deco.kind === "fountain") {
     ctx.fillStyle = spec.stone;
     ctx.beginPath();
@@ -812,7 +829,7 @@ function draw(now = 0) {
     }
   }
 
-  drawPlacedDecorations("tree", "fountain", "bench", "statue");
+  drawPlacedDecorations("tree", "fountain", "bench", "statue", "waterfall");
   drawActors();
   drawDecorationGhost();
   drawIntersections();
