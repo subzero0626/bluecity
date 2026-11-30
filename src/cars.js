@@ -1,14 +1,26 @@
+import * as THREE from "three";
 import { damp, dampAngle } from "./motion.js";
 import { makeCar } from "./shapes.js";
 import { alignGroupShadow } from "./shadow.js";
-import { budget, motion, tokens } from "./tokens.js";
+import { budget, carVis, motion, tokens } from "./tokens.js";
+
+const _occludeOrigin = new THREE.Vector3();
+const _occludeTarget = new THREE.Vector3();
+const _occludeDir = new THREE.Vector3();
+const _occludeRay = new THREE.Raycaster();
 
 export class CarSystem {
   constructor(scene) {
     this.scene = scene;
     this.cars = [];
-    this._colors = [tokens.car, tokens.building];
     this._spawnAcc = 0;
+    /** @type {{ frustum: number, viewH: number, camera: THREE.Camera, props: THREE.Object3D } | null} */
+    this._view = null;
+  }
+
+  /** Ortho view + props for screen-px clamp and building occlusion. */
+  setViewContext(ctx) {
+    this._view = ctx;
   }
 
   onRoadAdded(segment, network) {
@@ -20,8 +32,8 @@ export class CarSystem {
 
   spawn(segment) {
     if (this.cars.length >= budget.carMax) return null;
-    const color = this._colors[this.cars.length % this._colors.length];
-    const mesh = makeCar(color);
+    // --color-car only · mix/building tint 금지 · outline off
+    const mesh = makeCar(tokens.car);
     mesh.scale.setScalar(0.7);
     this.scene.add(mesh);
     const yaw = -segment.angle;
@@ -34,8 +46,10 @@ export class CarSystem {
       dispZ: segment.start.z,
       dispYaw: yaw,
       spawnT: 0,
+      worldSize: mesh.userData.worldSize || 0.2,
     };
     this.cars.push(car);
+    this._applyScale(car);
     return car;
   }
 
@@ -68,6 +82,7 @@ export class CarSystem {
     }
 
     const hl = motion.carFollowHalfLifeMs;
+    const toRemove = [];
     for (const car of this.cars) {
       const seg = car.segment;
       const speedT = motion.carSpeed / Math.max(0.01, seg.length);
@@ -106,10 +121,64 @@ export class CarSystem {
 
       if (car.spawnT < motion.snapAttachMs / 1000) {
         car.spawnT += dt;
-        const u = Math.min(1, car.spawnT / (motion.snapAttachMs / 1000));
-        car.mesh.scale.setScalar(0.7 + 0.3 * motion.easeOut(u));
+      }
+      this._applyScale(car);
+
+      if (
+        carVis.occludedByBuilding === "despawn" &&
+        this._isOccludedByBuilding(car)
+      ) {
+        toRemove.push(car);
       }
     }
+    for (const car of toRemove) this.detachCar(car);
+  }
+
+  /**
+   * Clamp on-screen car footprint to [--car-min-screen-px, --car-max-screen-px].
+   * Ortho: worldPerPx = 2*frustum / viewH.
+   */
+  _applyScale(car) {
+    const view = this._view;
+    let clamp = 1;
+    if (view && view.viewH > 0 && view.frustum > 0) {
+      const pxPerWorld = view.viewH / (2 * view.frustum);
+      const nat = car.worldSize * pxPerWorld;
+      const target = Math.min(
+        carVis.maxScreenPx,
+        Math.max(carVis.minScreenPx, nat)
+      );
+      clamp = target / Math.max(1e-6, nat);
+    }
+    let spawnMul = 1;
+    const spawnDur = motion.snapAttachMs / 1000;
+    if (car.spawnT < spawnDur) {
+      const u = Math.min(1, car.spawnT / spawnDur);
+      spawnMul = 0.7 + 0.3 * motion.easeOut(u);
+    }
+    car.mesh.scale.setScalar(clamp * spawnMul);
+  }
+
+  /** Camera→car ray hits a house before the car → fully occluded. */
+  _isOccludedByBuilding(car) {
+    const view = this._view;
+    if (!view?.camera || !view.props) return false;
+    const houses = [];
+    for (const o of view.props.children) {
+      if (o.userData?.kind === "house") houses.push(o);
+    }
+    if (houses.length === 0) return false;
+
+    _occludeOrigin.copy(view.camera.position);
+    _occludeTarget.set(car.dispX, 0.2, car.dispZ);
+    const dist = _occludeOrigin.distanceTo(_occludeTarget);
+    if (dist < 0.05) return false;
+    _occludeDir.copy(_occludeTarget).sub(_occludeOrigin).normalize();
+    _occludeRay.set(_occludeOrigin, _occludeDir);
+    _occludeRay.far = dist - 0.08;
+    _occludeRay.near = 0.05;
+    const hits = _occludeRay.intersectObjects(houses, true);
+    return hits.length > 0;
   }
 }
 

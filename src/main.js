@@ -130,6 +130,12 @@ function applyFrustum() {
   camera.updateProjectionMatrix();
   // 2px nudge → world (ortho: worldPerPx = 2*frustum / height)
   roads.setPixelScale((2 * frustum) / Math.max(1, window.innerHeight));
+  cars.setViewContext({
+    frustum,
+    viewH: Math.max(1, window.innerHeight),
+    camera,
+    props,
+  });
 }
 
 function resize() {

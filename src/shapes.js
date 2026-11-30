@@ -132,7 +132,7 @@ export function makeWater(size = H * 1.6) {
 
 /**
  * Mini Metro scale: tiny solid bar — --size-car 0.12L, ≤ 0.22 × road width.
- * Returns a Group so soft shadow stays under-edge while the body yaws.
+ * --car-outline: off (solid fill only). Returns Group for soft shadow + yaw.
  */
 export function makeCar(color = tokens.car) {
   const maxByRoad = ROAD_WIDTH * SIZE_CAR_VS_ROAD;
@@ -147,8 +147,10 @@ export function makeCar(color = tokens.car) {
   );
   mesh.rotation.z = Math.PI / 2;
   mesh.position.y = radius + 0.05;
+  // No EdgesGeometry / outline — --car-outline: off
   group.add(mesh);
   group.userData.radius = radius;
+  group.userData.worldSize = size;
   group.userData.kind = "car";
   return group;
 }
