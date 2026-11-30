@@ -85,7 +85,7 @@ const afterRoad = await page.evaluate(() => ({
 assert.match(afterRoad.status, /도로 생성/);
 assert.match(afterRoad.roads, /^1 \/ 5$/);
 assert.match(afterRoad.buildings, /^[1-9]\d* \/ 10$/);
-assert.match(afterRoad.segments, /드래그 1회/);
+assert.match(afterRoad.segments, /세그먼트 1/);
 assert.equal(afterRoad.toastHidden, false);
 assert.match(afterRoad.toast, /도로 생성|건물/);
 assert.notEqual(afterRoad.barRoads, "0%");

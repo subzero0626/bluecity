@@ -262,7 +262,7 @@ function refreshHud() {
   metricBuildings.textContent = `${progress.buildings} / ${progress.goals.buildings}`;
   metricIntersections.textContent = `${progress.intersections} / ${progress.goals.intersections}`;
   stageLabelEl.textContent = progress.stageLabel;
-  metricSegments.textContent = `세그먼트 ${progress.segments} · 도로 수치는 드래그 ${progress.roads}회 기준`;
+  metricSegments.textContent = `세그먼트 ${progress.segments} · 화면에 남은 도로 ${progress.roads}`;
 
   fillProgressBar(
     barRoads,
@@ -286,10 +286,6 @@ function refreshHud() {
     progress.intersectionGoalMet
   );
 
-  const doneCount =
-    Number(progress.roadGoalMet) +
-    Number(progress.buildingGoalMet) +
-    Number(progress.intersectionGoalMet);
   if (progress.stageComplete && progress.isFinalStage) {
     metricGoal.textContent = "최종 목표 달성! 대도시 골격 완성";
     metricGoal.className = "goal-line is-complete";
@@ -297,7 +293,7 @@ function refreshHud() {
     metricGoal.textContent = `단계 완료 · 다음: ${progress.nextStage.label}`;
     metricGoal.className = "goal-line is-complete";
   } else {
-    metricGoal.textContent = `목표 진행 ${doneCount}/3 · 스냅 ${ROAD_RULES.snapDeg}° / 최소길이 ${ROAD_RULES.minLength}`;
+    metricGoal.textContent = `목표 진행 ${progress.goalDone}/${progress.goalTotal} · 스냅 ${ROAD_RULES.snapDeg}° / 최소길이 ${ROAD_RULES.minLength}`;
     metricGoal.className = "goal-line";
   }
 

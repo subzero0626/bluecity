@@ -17,7 +17,7 @@ globalThis.localStorage = {
   },
 };
 
-const { resetState, state } = await import("../src/state.js");
+const { getProgress, resetState, state } = await import("../src/state.js");
 const { acceptOffer, dismissOffer } = await import("../src/collect.js");
 const { addRoad, commitRoadDrag, previewRoadPoints } = await import("../src/city.js");
 const { beginPlacement, commitPlacement, getDecorationSpec, placementBlockReason } = await import(
@@ -279,5 +279,34 @@ assert.match(main, /input\.drawingRoad && input\.drag && screenDistance\(decorat
 assert.match(main, /dismissOffer\(\)/);
 assert.match(main, /offer-icon/);
 assert.doesNotMatch(main, /전력|인구|세금|신호등/);
+assert.match(main, /progress\.goalDone\}\/\$\{progress\.goalTotal\}/);
+assert.doesNotMatch(main, /doneCount/);
+
+clearAll();
+
+{
+  for (let n = 1; n <= 3; n += 1) {
+    state.roads.push({
+      id: `r${n}`,
+      start: { x: 0, y: n * 20 },
+      end: { x: 40, y: n * 20 },
+      strokeId: n,
+    });
+  }
+  for (let n = 0; n < 3; n += 1) {
+    state.buildings.push({ id: `b${n}`, type: "house", center: { x: n, y: 0 }, w: 12, h: 10 });
+  }
+  state.intersections.push({ id: "i1", point: { x: 0, y: 0 }, roadIds: [] });
+  const progress = getProgress();
+  assert.equal(progress.roads, 3);
+  assert.equal(progress.buildings, 3);
+  assert.equal(progress.intersections, 1);
+  assert.equal(progress.goalDone, 7, "3/5, 3/10, and 1/2 count as 7 toward the stage");
+  assert.equal(progress.goalTotal, 17);
+  state.roads.shift();
+  const after = getProgress();
+  assert.equal(after.roads, 2);
+  assert.equal(after.goalDone, 6);
+}
 
 console.log("All play repair tests passed");

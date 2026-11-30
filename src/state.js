@@ -16,7 +16,7 @@ export const state = {
   decorations: [],
   ownedKinds: [],
   offeredAtStroke: 0,
-  // Player-facing road count = successful drag strokes (not post-split segments).
+  // Lifetime drag count for offers. The HUD road number counts strokes still on screen.
   roadStrokes: 0,
   goalStage: 0,
 };
@@ -209,10 +209,23 @@ export function loadState(slotId = null) {
   return { ok: true, name: entry.name, id: entry.id };
 }
 
+function visibleRoadCount() {
+  const strokeIds = new Set();
+  let untagged = 0;
+  for (const road of state.roads) {
+    if (road.strokeId == null) {
+      untagged += 1;
+    } else {
+      strokeIds.add(road.strokeId);
+    }
+  }
+  return strokeIds.size + untagged;
+}
+
 export function getProgress() {
   const stageIndex = Math.min(state.goalStage, GOAL_STAGES.length - 1);
   const goals = GOAL_STAGES[stageIndex];
-  const roads = state.roadStrokes;
+  const roads = visibleRoadCount();
   const buildings = state.buildings.length;
   const intersections = state.intersections.length;
 
@@ -221,6 +234,11 @@ export function getProgress() {
   const intersectionGoalMet = intersections >= goals.intersections;
   const stageComplete = roadGoalMet && buildingGoalMet && intersectionGoalMet;
   const isFinalStage = stageIndex >= GOAL_STAGES.length - 1;
+  const goalDone =
+    Math.min(roads, goals.roads) +
+    Math.min(buildings, goals.buildings) +
+    Math.min(intersections, goals.intersections);
+  const goalTotal = goals.roads + goals.buildings + goals.intersections;
 
   return {
     roads,
@@ -228,6 +246,8 @@ export function getProgress() {
     intersections,
     segments: state.roads.length,
     goals,
+    goalDone,
+    goalTotal,
     stageIndex,
     stageLabel: goals.label,
     stageComplete,

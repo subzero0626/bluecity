@@ -17,7 +17,7 @@ globalThis.localStorage = {
   },
 };
 
-const { pushHistory, resetState, state, undo } = await import("../src/state.js");
+const { getProgress, pushHistory, resetState, state, undo } = await import("../src/state.js");
 const { addRoad, eraseRoad, roadAt } = await import("../src/city.js");
 const { crosswalksFor } = await import("../src/markings.js");
 
@@ -39,6 +39,7 @@ assert.equal(erased.ok, true);
 assert.equal(state.roads.length, 0);
 assert.equal(state.intersections.length, 0);
 assert.equal(state.roadStrokes, strokes);
+assert.equal(getProgress().roads, 0, "a road that left the screen is no longer counted");
 assert.equal(state.buildings.length, buildings);
 assert.equal(roadAt({ x: 40, y: 1 }), null);
 assert.equal(eraseRoad("missing").ok, false);
@@ -59,6 +60,7 @@ assert.equal(state.intersections.length, 0);
 assert.equal(crosswalksFor(state.intersections, state.roads).length, 0);
 assert.ok(state.roads.length >= 2);
 assert.equal(state.roadStrokes, 2);
+assert.equal(getProgress().roads, 1, "erasing the horizontal trunk drops the road count");
 assert.equal(roadAt({ x: 400, y: 400 }), null);
 
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");

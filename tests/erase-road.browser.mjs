@@ -50,7 +50,7 @@ await page.screenshot({ path: "/opt/cursor/artifacts/erase-road-gone.png" });
 
 const erased = await readHud();
 assert.equal(erased.banned, false, JSON.stringify(erased));
-assert.match(erased.roads, /^1 \/ 5$/, JSON.stringify(erased));
+assert.match(erased.roads, /^0 \/ 5$/, JSON.stringify(erased));
 assert.match(erased.segments, /세그먼트 0 /, JSON.stringify(erased));
 assert.equal(erased.buildings, drawn.buildings, JSON.stringify({ drawn, erased }));
 assert.match(erased.mode, /도로 지우기/, JSON.stringify(erased));
@@ -59,7 +59,7 @@ await page.keyboard.press("Escape");
 await sleep(100);
 await drag(760, 250, 760, 620);
 const redrawn = await readHud();
-assert.match(redrawn.roads, /^2 \/ 5$/, JSON.stringify(redrawn));
+assert.match(redrawn.roads, /^1 \/ 5$/, JSON.stringify(redrawn));
 assert.match(redrawn.segments, /세그먼트 1 /, JSON.stringify(redrawn));
 assert.match(redrawn.mode, /도로 그리기/, JSON.stringify(redrawn));
 await page.screenshot({ path: "/opt/cursor/artifacts/erase-road-redraw.png" });

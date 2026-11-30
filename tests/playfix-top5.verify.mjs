@@ -85,6 +85,14 @@ check("4) progress metrics expose goals", () => {
   // Crossing splits segments, but road metric stays at drag stroke count.
   assert.equal(progress.roads, 2);
   assert.ok(progress.segments >= 2);
+  assert.equal(progress.goalTotal, 17);
+  assert.equal(
+    progress.goalDone,
+    Math.min(progress.roads, 5) +
+      Math.min(progress.buildings, 10) +
+      Math.min(progress.intersections, 2)
+  );
+  assert.ok(progress.goalDone > 0, "partial roads, buildings, and crossings raise the goal");
   assert.ok(progress.buildings >= 1);
   assert.equal(progress.goals.roads, 5);
   assert.equal(progress.goals.buildings, 10);
@@ -178,7 +186,14 @@ check("9) Top5: next stage, labels, saves, stroke count", () => {
   assert.equal(getProgress().roads, 2);
   assert.ok(getProgress().segments > 2, "crossing should create more segments than strokes");
 
-  state.roadStrokes = 5;
+  for (let n = 3; n <= 5; n += 1) {
+    state.roads.push({
+      id: `pad-${n}`,
+      start: { x: n * 40, y: 200 },
+      end: { x: n * 40 + 30, y: 200 },
+      strokeId: n,
+    });
+  }
   while (state.buildings.length < 10) {
     state.buildings.push({
       id: `t-${state.buildings.length}`,
