@@ -200,13 +200,16 @@ const placeFn = main.slice(main.indexOf("function placeAt"), main.indexOf("funct
 assert.match(placeFn, /resetDecorateTool\(false\)/);
 assert.match(main, /function roadChains/);
 assert.match(main, /function carAlong/);
+assert.match(main, /function drawVehicle/);
+assert.match(main, /sx \* axle, sy \* track, wheelR/);
+assert.match(main, /shade\(color, 0\.55\)/);
 assert.match(main, /fillRect\(-r \* 0\.7, r \* 0\.22, r \* 1\.4, r \* 0\.28\)/);
 assert.ok((getDecorationSpec("statue").drawScale || 1) >= 2);
 assert.match(main, /function drawHouse/);
 assert.match(main, /const peak = \[0, -wall - roof\]/);
 assert.match(main, /function drawPine/);
 assert.match(main, /b\.type === "tower"[\s\S]{0,80}drawPine\(/);
-assert.match(main, /Math\.max\(48, 36 \* camera\.zoom\)/);
+assert.match(main, /Math\.max\(52, 34 \* camera\.zoom\)/);
 assert.match(main, /function drawWalker/);
 assert.match(main, /arc\(0, -16, 4\.4, 0, Math\.PI \* 2\)/);
 assert.match(main, /person\.along \* camera\.zoom/);

@@ -1008,6 +1008,39 @@ function carAlong(road, car) {
   return { along, len };
 }
 
+function drawVehicle(color) {
+  const length = Math.max(52, 34 * camera.zoom);
+  const width = Math.max(24, 15 * camera.zoom);
+  const wheelR = Math.max(4.2, width * 0.16);
+  const axle = length * 0.32;
+  const track = width * 0.46;
+
+  ctx.fillStyle = "#2a241c";
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(sx * axle, sy * track, wheelR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(-length / 2, -width * 0.32, length, width * 0.64, 5);
+  ctx.fill();
+  ctx.strokeStyle = "#243044";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = shade(color, 0.55);
+  ctx.beginPath();
+  ctx.roundRect(-length * 0.12, -width * 0.2, length * 0.4, width * 0.4, 3);
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(232, 244, 255, 0.75)";
+  ctx.fillRect(length * 0.2, -width * 0.14, length * 0.07, width * 0.28);
+}
+
 function drawWalker(color, swing) {
   ctx.fillStyle = "rgba(8, 12, 22, 0.45)";
   ctx.beginPath();
@@ -1063,19 +1096,7 @@ function drawActors() {
     ctx.save();
     ctx.translate(point.x, point.y);
     ctx.rotate(Math.atan2(to.y - from.y, to.x - from.x));
-    const length = Math.max(48, 36 * camera.zoom);
-    const width = Math.max(22, 16 * camera.zoom);
-    ctx.fillStyle = car.color;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, length / 2, width / 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "#243044";
-    ctx.stroke();
-    ctx.fillStyle = "#243044";
-    ctx.beginPath();
-    ctx.ellipse(length * 0.12, 0, length * 0.16, width * 0.26, 0, 0, Math.PI * 2);
-    ctx.fill();
+    drawVehicle(car.color);
     ctx.restore();
   }
   for (const person of life.people) {
