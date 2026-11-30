@@ -26,6 +26,28 @@ export function easeOutToken(t) {
   return 1 - Math.pow(1 - u, 2.7);
 }
 
+/**
+ * Approx. --motion-ease-chewy cubic-bezier(0.34, 1.35, 0.64, 1).
+ * Short place pops only — not for snap-deny.
+ */
+export function easeChewy(t) {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  const u = Math.min(1, Math.max(0, t));
+  return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
+}
+
+/** Scale keyframes from → peak → 1 (peak ~55% of duration). */
+export function placeScale(u, from, peak, to = 1) {
+  const t = Math.min(1, Math.max(0, u));
+  if (t < 0.55) {
+    const k = easeChewy(t / 0.55);
+    return from + (peak - from) * Math.min(1, Math.max(0, k));
+  }
+  const k = easeOutToken((t - 0.55) / 0.45);
+  return peak + (to - peak) * k;
+}
+
 /** Frame damp toward target; halfLifeMs ≈ time to close most of the gap. */
 export function damp(current, target, halfLifeMs, dt) {
   if (halfLifeMs <= 0) return target;
