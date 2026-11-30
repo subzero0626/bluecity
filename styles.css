@@ -17,6 +17,11 @@
   --shadow-under-edge: true;
   --shadow-locked: true;
   --budget-shadow-layers: 1;
+  --car-outline: off;
+  --car-min-screen-px: 3;
+  --car-max-screen-px: 12;
+  --car-occluded-by-building: hide-or-despawn;
+  --car-shadow: follow-world;
 
   --building-mix-base: 0.7;
   --building-mix-point-a: 0.18;

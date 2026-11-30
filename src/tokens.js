@@ -203,6 +203,21 @@ export const shadow = {
   layers: 1,
 };
 
+/**
+ * Car visibility — design-tokens «차 스폰 가시성 vs 도로 대비».
+ * --car-outline off · min/max screen px · occluded-by-building hide-or-despawn.
+ */
+export const carVis = {
+  outline: false,
+  minScreenPx: 3,
+  maxScreenPx: 12,
+  /** hide-or-despawn → despawn when building fully occludes */
+  occludedByBuilding: "despawn",
+  contrastLocked: true,
+  onRoadContrast: "ok-default",
+  spawnLayer: "road-only",
+};
+
 /** Hint copy (design B) — one line at a time. */
 export const copy = {
   emptyHint: "드래그해서 도로를 그어요",
