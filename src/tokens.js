@@ -21,21 +21,28 @@ export const tokens = {
 };
 
 /**
- * Orthogonal cell L ≈ house width. Diagonal = L * √2.
- * Play feedback: L ≈ 3× prior 1.45 so one cell isn't too short.
+ * House footprint (independent of road cell).
+ * Orthogonal cell L must read clearly longer than this (~2.5×).
  */
-export const CELL_L = 4.35;
+export const HOUSE_FOOTPRINT = 1.75;
+
+/** Orthogonal road cell length — clearly longer than house footprint. */
+export const CELL_L = HOUSE_FOOTPRINT * 2.5; // 4.375
 export const CELL_DIAG = CELL_L * Math.SQRT2;
 
-/** Wider ribbon so strokes don't look like thin short slabs. */
-export const ROAD_WIDTH = 1.05;
+/** Road ribbon width — between car and house scale. */
+export const ROAD_WIDTH = HOUSE_FOOTPRINT * 0.58;
 export const ANGLE_STEP_DEG = 45;
 export const MIN_CELLS = 1;
 export const MAX_CELLS = 12;
-export const CONNECT_RADIUS = CELL_L * 0.7;
+export const CONNECT_RADIUS = CELL_L * 0.55;
 
-/** Orthographic half-extent — smaller = closer zoom. */
-export const CAMERA_FRUSTUM = 8.5;
+/** Orthographic half-extent (smaller = zoomed in). */
+export const CAMERA_FRUSTUM = 11;
+export const ZOOM_MIN = 5.5;
+export const ZOOM_MAX = 22;
+/** Wheel: positive deltaY → zoom out (larger frustum). */
+export const ZOOM_WHEEL_STEP = 0.0018;
 
 /** Motion from design-tokens.md */
 export const motion = {
