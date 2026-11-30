@@ -41,9 +41,9 @@ for (const value of Object.values(spec)) {
 }
 
 assert.equal(beginPlacement("tunnel").reason, "locked");
-state.roadStrokes = 9;
+state.roadStrokes = 12;
 state.ownedKinds = ["statue", "bench"];
-assert.equal(offerChoices(9, state.ownedKinds).some((item) => item.kind === "tunnel"), true);
+assert.equal(offerChoices(12, state.ownedKinds).some((item) => item.kind === "tunnel"), true);
 assert.equal(acceptOffer("tunnel").ok, true);
 assert.equal(beginPlacement("tunnel").ok, true);
 const placed = commitPlacement({ x: 160, y: 240 });

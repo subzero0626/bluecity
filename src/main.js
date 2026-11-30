@@ -735,6 +735,24 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.beginPath();
     ctx.arc(0, -r * 0.52, r * 0.18, 0, Math.PI * 2);
     ctx.fill();
+  } else if (deco.kind === "fair") {
+    ctx.strokeStyle = spec.color;
+    ctx.lineWidth = Math.max(1.5, r * 0.08);
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.12, r * 0.46, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.58);
+    ctx.lineTo(0, r * 0.34);
+    ctx.moveTo(-r * 0.46, -r * 0.12);
+    ctx.lineTo(r * 0.46, -r * 0.12);
+    ctx.stroke();
+    ctx.fillStyle = spec.cabin || "#ffd166";
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.58, r * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = spec.base || "#6e6256";
+    ctx.fillRect(-r * 0.42, r * 0.22, r * 0.84, r * 0.12);
   } else if (deco.kind === "fountain") {
     ctx.fillStyle = spec.stone;
     ctx.beginPath();
@@ -894,7 +912,8 @@ function draw(now = 0) {
     "bridge",
     "tunnel",
     "overpass",
-    "lookout"
+    "lookout",
+    "fair"
   );
   drawActors();
   drawDecorationGhost();
