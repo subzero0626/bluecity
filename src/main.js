@@ -21,6 +21,7 @@ import {
 import {
   CAMERA_FRUSTUM,
   CELL_L,
+  CONNECT_RADIUS,
   MAX_CELLS,
   PAN_CLAMP_EMPTY_HALF,
   PAN_CLAMP_KEEP_FRAC,
@@ -32,6 +33,7 @@ import {
   saveSlot,
   tokens,
 } from "./tokens.js";
+import { fadeOpacity } from "./fade.js";
 
 const canvas = document.getElementById("game");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -97,8 +99,15 @@ const history = new StrokeHistory({
   },
 });
 
+/** HUD tools: draw | select | erase (keys 1/2/3). */
+let activeTool = "draw";
+/** @type {{ kind: string, ref: object, label: string } | null} */
+let selection = null;
+
+wireTools();
 wireSaveMenu();
 wireHistoryKeys();
+applyToolCursor();
 
 // Backlog 12: start empty — no seed road so hint can show.
 showEmptyHint();
@@ -240,6 +249,7 @@ canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
 canvas.addEventListener("pointerdown", (e) => {
   if (pan.onPointerDown(e)) {
+    canvas.classList.add("cursor-pan");
     canvas.setPointerCapture(e.pointerId);
     if (e.button === 2) dismissCameraHint("pan-right");
     return;
@@ -247,6 +257,16 @@ canvas.addEventListener("pointerdown", (e) => {
   if (e.button !== 0) return;
   const p = worldFromEvent(e);
   if (!p) return;
+
+  if (activeTool === "select") {
+    handleSelectAt(p);
+    return;
+  }
+  if (activeTool === "erase") {
+    eraseAt(p);
+    return;
+  }
+
   const resolved = resolveStrokeStart(p, roads.segments);
   if (!resolved) {
     pulseDeny("attach");
@@ -272,6 +292,8 @@ canvas.addEventListener("pointermove", (e) => {
 canvas.addEventListener("pointerup", (e) => {
   if (pan.active) {
     pan.onPointerUp(e);
+    canvas.classList.remove("cursor-pan");
+    applyToolCursor();
     return;
   }
   if (!drawing) return;
@@ -301,6 +323,8 @@ canvas.addEventListener("pointerup", (e) => {
 
 canvas.addEventListener("pointercancel", () => {
   pan.cancel();
+  canvas.classList.remove("cursor-pan");
+  applyToolCursor();
   drawing = false;
   start = null;
   lastSnapped = null;
@@ -572,13 +596,25 @@ function wireSaveMenu() {
     if (e.target && /input|textarea/i.test(e.target.tagName)) return;
     const key = e.key.toLowerCase();
     if (key === "escape") {
+      // --esc-order-with-toast: toast > save-menu > selection > tool
       if (toastEl && !toastEl.hidden) {
         toastEl.classList.remove("is-show", "is-ink");
         toastEl.hidden = true;
         e.preventDefault();
         return;
       }
-      if (closeMenu()) e.preventDefault();
+      if (closeMenu()) {
+        e.preventDefault();
+        return;
+      }
+      if (clearSelection()) {
+        e.preventDefault();
+        return;
+      }
+      if (activeTool !== "select") {
+        setTool("select");
+        e.preventDefault();
+      }
       return;
     }
     if (key === "s" && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -595,8 +631,24 @@ function wireSaveMenu() {
 
 function wireHistoryKeys() {
   window.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
     const key = e.key.toLowerCase();
     const mod = e.metaKey || e.ctrlKey;
+    if (key === "1" && !mod) {
+      e.preventDefault();
+      setTool("draw");
+      return;
+    }
+    if (key === "2" && !mod) {
+      e.preventDefault();
+      setTool("select");
+      return;
+    }
+    if (key === "3" && !mod) {
+      e.preventDefault();
+      setTool("erase");
+      return;
+    }
     // Design tokens: Z / Shift+Z (also Ctrl/Cmd+Z)
     if (key === "z" && !e.shiftKey && (mod || !e.altKey)) {
       if (!mod && e.target && /input|textarea/i.test(e.target.tagName)) return;
@@ -607,6 +659,171 @@ function wireHistoryKeys() {
       history.redo();
     }
   });
+}
+
+/** Bottom tools + color-only selected (no underline bar). */
+function wireTools() {
+  const nav = document.getElementById("hud-tools");
+  if (!nav) return;
+  nav.querySelectorAll(".hud-tool").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tool = btn.getAttribute("data-tool");
+      if (tool) setTool(tool);
+    });
+  });
+}
+
+function setTool(tool) {
+  if (tool !== "draw" && tool !== "select" && tool !== "erase") return;
+  if (activeTool === tool) return;
+  activeTool = tool;
+  drawing = false;
+  roads.clearPreview();
+  clearSelection();
+  const nav = document.getElementById("hud-tools");
+  if (nav) {
+    nav.querySelectorAll(".hud-tool").forEach((btn) => {
+      const on = btn.getAttribute("data-tool") === tool;
+      btn.classList.toggle("is-selected", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  applyToolCursor();
+}
+
+function applyToolCursor() {
+  canvas.classList.remove("cursor-draw", "cursor-select", "cursor-erase", "cursor-pan");
+  canvas.classList.add(
+    activeTool === "erase"
+      ? "cursor-erase"
+      : activeTool === "select"
+        ? "cursor-select"
+        : "cursor-draw"
+  );
+}
+
+function clearSelection() {
+  if (!selection) return false;
+  if (selection.kind === "prop" && selection.ref?.userData) {
+    selection.ref.userData.selected = false;
+    // restore scale if we bumped for outline read
+    if (selection.ref.userData._selScale) {
+      selection.ref.scale.setScalar(selection.ref.userData._selScale);
+      delete selection.ref.userData._selScale;
+    }
+  }
+  selection = null;
+  const label = document.getElementById("select-label");
+  if (label) {
+    label.hidden = true;
+    label.textContent = "";
+  }
+  return true;
+}
+
+function handleSelectAt(p) {
+  clearSelection();
+  // Prefer props over roads.
+  let best = null;
+  let bestD = CONNECT_RADIUS;
+  for (const obj of props.children) {
+    const d = Math.hypot(obj.position.x - p.x, obj.position.z - p.z);
+    const r = (obj.userData?.radius || CELL_L * 0.3) + 0.2;
+    if (d < r && d < bestD) {
+      best = { kind: "prop", ref: obj, label: labelForProp(obj) };
+      bestD = d;
+    }
+  }
+  if (!best) {
+    for (const seg of roads.segments) {
+      const d = distPointToSeg(p, seg);
+      if (d < ROAD_HIT && d < bestD) {
+        best = { kind: "road", ref: seg, label: "도로" };
+        bestD = d;
+      }
+    }
+  }
+  if (!best) {
+    pulseDeny("general");
+    return;
+  }
+  selection = best;
+  if (best.kind === "prop") {
+    best.ref.userData.selected = true;
+    best.ref.userData._selScale = best.ref.scale.x;
+    best.ref.scale.setScalar((best.ref.userData._selScale || 1) * 1.06);
+  }
+  const label = document.getElementById("select-label");
+  if (label) {
+    label.textContent = best.label;
+    label.hidden = false;
+  }
+}
+
+function labelForProp(obj) {
+  const k = obj.userData?.kind;
+  if (k === "house") return "집";
+  if (k === "tree") return "나무";
+  if (k === "park") return "공원";
+  if (k === "water") return "물";
+  return "선택됨";
+}
+
+const ROAD_HIT = CONNECT_RADIUS;
+
+async function eraseAt(p) {
+  clearSelection();
+  let best = null;
+  let bestD = ROAD_HIT;
+  for (const seg of roads.segments) {
+    const d = distPointToSeg(p, seg);
+    if (d < bestD) {
+      best = seg;
+      bestD = d;
+    }
+  }
+  if (!best) {
+    // props
+    let prop = null;
+    let pd = CONNECT_RADIUS;
+    for (const obj of props.children) {
+      const d = Math.hypot(obj.position.x - p.x, obj.position.z - p.z);
+      const r = (obj.userData?.radius || CELL_L * 0.3) + 0.15;
+      if (d < r && d < pd) {
+        prop = obj;
+        pd = d;
+      }
+    }
+    if (!prop) {
+      pulseDeny("general");
+      return;
+    }
+    await fadeOpacity([prop], 1, 0, motionMs(motion.undoFadeMs));
+    props.remove(prop);
+    placer.release(prop);
+    return;
+  }
+
+  const doomedCars = cars.cars.filter((c) => c.segment === best);
+  if (typeof roads.ensureFadeMesh === "function") roads.ensureFadeMesh(best);
+  const roots = [best.mesh, ...doomedCars.map((c) => c.mesh)].filter(Boolean);
+  await fadeOpacity(roots, 1, 0, motionMs(motion.undoFadeMs));
+  for (const c of doomedCars) cars.detachCar(c);
+  roads.detachSegment(best);
+  if (roads.segments.length === 0) showEmptyHint();
+}
+
+function distPointToSeg(p, seg) {
+  const ax = seg.start.x;
+  const az = seg.start.z;
+  const bx = seg.end.x;
+  const bz = seg.end.z;
+  const abx = bx - ax;
+  const abz = bz - az;
+  const len2 = abx * abx + abz * abz || 1e-8;
+  let t = ((p.x - ax) * abx + (p.z - az) * abz) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (ax + abx * t), p.z - (az + abz * t));
 }
 
 let prev = performance.now();

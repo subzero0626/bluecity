@@ -32,6 +32,39 @@
           </div>
         </div>
         <p id="toast-fail" class="toast-fail" hidden></p>
+        <p id="select-label" class="select-label" hidden></p>
+        <nav id="hud-tools" class="hud-tools" aria-label="도구">
+          <button
+            type="button"
+            class="hud-tool is-selected"
+            data-tool="draw"
+            aria-label="도로 그리기"
+            aria-pressed="true"
+            title="1"
+          >
+            <span class="hud-tool-icon hud-tool-icon--draw" aria-hidden="true"></span>
+          </button>
+          <button
+            type="button"
+            class="hud-tool"
+            data-tool="select"
+            aria-label="선택"
+            aria-pressed="false"
+            title="2"
+          >
+            <span class="hud-tool-icon hud-tool-icon--select" aria-hidden="true"></span>
+          </button>
+          <button
+            type="button"
+            class="hud-tool"
+            data-tool="erase"
+            aria-label="지우기"
+            aria-pressed="false"
+            title="3"
+          >
+            <span class="hud-tool-icon hud-tool-icon--erase" aria-hidden="true"></span>
+          </button>
+        </nav>
       </div>
     </div>
     <script type="importmap">
