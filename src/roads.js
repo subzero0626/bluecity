@@ -1,9 +1,10 @@
 import * as THREE from "three";
+import { mapMat } from "./materials.js";
 import { midpoint } from "./snap.js";
 import { motion, ROAD_WIDTH, tokens } from "./tokens.js";
 
 const ROAD_Y = 0.03;
-const EDGE_PAD = 0.08;
+const EDGE_PAD = 0.12;
 
 export class RoadNetwork {
   constructor(scene) {
@@ -109,9 +110,7 @@ function rebuildStadium(group, length, preview) {
 function stadiumPart(length, radius, height, color, preview, opacity) {
   const g = new THREE.Group();
   const cylLen = Math.max(0.001, length - 2 * radius);
-  const mat = new THREE.MeshLambertMaterial({
-    color,
-    flatShading: true,
+  const mat = mapMat(color, {
     transparent: preview || opacity < 1,
     opacity,
   });
@@ -133,12 +132,12 @@ function makeJoinDisk(point) {
   const edgeR = ROAD_WIDTH / 2 + EDGE_PAD / 2;
   const edge = new THREE.Mesh(
     new THREE.CylinderGeometry(edgeR, edgeR, 0.026, 20),
-    new THREE.MeshLambertMaterial({ color: tokens.roadEdge, flatShading: true })
+    mapMat(tokens.roadEdge)
   );
   edge.position.set(point.x, ROAD_Y, point.z);
   const fill = new THREE.Mesh(
     new THREE.CylinderGeometry(ROAD_WIDTH / 2, ROAD_WIDTH / 2, 0.032, 20),
-    new THREE.MeshLambertMaterial({ color: tokens.road, flatShading: true })
+    mapMat(tokens.road)
   );
   fill.position.set(point.x, ROAD_Y + 0.004, point.z);
   group.add(edge);

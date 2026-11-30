@@ -1,19 +1,21 @@
 import * as THREE from "three";
 import { CarSystem } from "./cars.js";
+import { mapMat } from "./materials.js";
 import { RoadNetwork } from "./roads.js";
 import { makeHouse, makeTree } from "./shapes.js";
 import { resolveStrokeStart, snapSegmentWithConnect } from "./snap.js";
-import { CELL_L, motion, tokens } from "./tokens.js";
+import { CAMERA_FRUSTUM, CELL_L, motion, tokens } from "./tokens.js";
 
 const canvas = document.getElementById("game");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setClearColor(tokens.bg, 1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(tokens.bg);
 
-const frustum = 14;
+const frustum = CAMERA_FRUSTUM;
 const camera = new THREE.OrthographicCamera(
   -frustum,
   frustum,
@@ -22,17 +24,19 @@ const camera = new THREE.OrthographicCamera(
   0.1,
   200
 );
-camera.position.set(18, 22, 18);
+// Closer isometric framing so cells/houses read larger.
+camera.position.set(12, 14.5, 12);
 camera.lookAt(0, 0, 0);
 
-const ambient = new THREE.AmbientLight(0xffffff, 0.92);
-const sun = new THREE.DirectionalLight(0xffffff, 0.35);
+// Bright ambient so prop blues stay vivid; map surfaces are unlit.
+const ambient = new THREE.AmbientLight(0xffffff, 1.0);
+const sun = new THREE.DirectionalLight(0xffffff, 0.22);
 sun.position.set(8, 16, 6);
 scene.add(ambient, sun);
 
 const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(80, 80),
-  new THREE.MeshLambertMaterial({ color: tokens.ground, flatShading: true })
+  new THREE.PlaneGeometry(120, 120),
+  mapMat(tokens.ground)
 );
 ground.rotation.x = -Math.PI / 2;
 scene.add(ground);
@@ -82,7 +86,6 @@ canvas.addEventListener("pointerdown", (e) => {
   const p = worldFromEvent(e);
   if (!p) return;
   const resolved = resolveStrokeStart(p, roads.segments);
-  // Existing network: only start from an end or edge cell.
   if (!resolved) return;
   canvas.setPointerCapture(e.pointerId);
   drawing = true;
@@ -138,18 +141,18 @@ function maybePlaceProps(seg) {
   const nx = -Math.sin(seg.angle);
   const nz = Math.cos(seg.angle);
   const x =
-    seg.start.x + (seg.end.x - seg.start.x) * along + nx * side * (CELL_L * 0.85);
+    seg.start.x + (seg.end.x - seg.start.x) * along + nx * side * (CELL_L * 0.9);
   const z =
-    seg.start.z + (seg.end.z - seg.start.z) * along + nz * side * (CELL_L * 0.85);
+    seg.start.z + (seg.end.z - seg.start.z) * along + nz * side * (CELL_L * 0.9);
   const obj = Math.random() < 0.7 ? makeHouse() : makeTree();
   obj.position.set(x, 0, z);
   obj.rotation.y = -seg.angle + (side < 0 ? Math.PI : 0);
-  obj.scale.setScalar(0.7);
+  obj.scale.setScalar(0.85);
   props.add(obj);
   const t0 = performance.now();
   const animate = (now) => {
     const u = Math.min(1, (now - t0) / motion.snapAttachMs);
-    const s = 0.7 * (0.88 + 0.12 * motion.easeOut(u));
+    const s = 0.85 * (0.88 + 0.12 * motion.easeOut(u));
     obj.scale.setScalar(s);
     if (u < 1) requestAnimationFrame(animate);
   };
