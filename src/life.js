@@ -3,6 +3,8 @@ import { distance } from "./geometry.js";
 const CAR_SPEED = 8;
 const PERSON_SPEED = 16;
 const CAR_CAP = 6;
+const JUNCTION_CLEAR = 48;
+const MIN_RUN = 24;
 const CAR_COLORS = ["#ef8a5a", "#ffd166", "#f4f1ea", "#d46a6a"];
 const COAT_COLORS = ["#e07a5f", "#81b29a", "#f2cc8f", "#6d597a"];
 
@@ -14,30 +16,58 @@ export function createLife() {
   return { cars: [], people: [] };
 }
 
+function sharesEnd(road, point, roads) {
+  return roads.some((other) => {
+    if (other.id === road.id) {
+      return false;
+    }
+    return distance(other.start, point) < 2 || distance(other.end, point) < 2;
+  });
+}
+
+export function driveSpan(road, roads) {
+  const list = roads ?? [];
+  const len = roadLength(road);
+  let from = 0;
+  let to = len;
+  if (sharesEnd(road, road.start, list)) {
+    from = JUNCTION_CLEAR;
+  }
+  if (sharesEnd(road, road.end, list)) {
+    to = len - JUNCTION_CLEAR;
+  }
+  if (to - from < MIN_RUN) {
+    return null;
+  }
+  return { from, to, len };
+}
+
 export function stepLife(life, roads, buildings, dt) {
-  const usable = (roads ?? []).filter((road) => roadLength(road) >= 12).slice(0, CAR_CAP);
+  const list = roads ?? [];
+  const usable = list.filter((road) => driveSpan(road, list)).slice(0, CAR_CAP);
   const roadIds = new Set(usable.map((road) => road.id));
   life.cars = life.cars.filter((car) => roadIds.has(car.roadId));
   for (const road of usable) {
     if (life.cars.some((car) => car.roadId === road.id)) {
       continue;
     }
+    const span = driveSpan(road, list);
     life.cars.push({
       roadId: road.id,
-      distance: 2,
+      distance: span.from + 2,
       dir: 1,
       color: CAR_COLORS[life.cars.length % CAR_COLORS.length],
     });
   }
   for (const car of life.cars) {
     const road = usable.find((item) => item.id === car.roadId);
-    const length = roadLength(road);
+    const span = driveSpan(road, list);
     car.distance += car.dir * CAR_SPEED * dt;
-    if (car.distance >= length) {
-      car.distance = length;
+    if (car.distance >= span.to) {
+      car.distance = span.to;
       car.dir = -1;
-    } else if (car.distance <= 0) {
-      car.distance = 0;
+    } else if (car.distance <= span.from) {
+      car.distance = span.from;
       car.dir = 1;
     }
   }

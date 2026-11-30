@@ -13,7 +13,7 @@ import {
   placementBlockReason,
 } from "./decorations.js";
 import { screenToWorld, worldToScreen } from "./geometry.js";
-import { createLife, stepLife } from "./life.js";
+import { createLife, driveSpan, stepLife } from "./life.js";
 import { centerDashes, crosswalksFor, insetFor, MARKINGS } from "./markings.js";
 import { boxesOverlap, layoutTrees, treeBox } from "./placement.js";
 import { createRoadDrag, roadLineWidth, updateRoadDrag } from "./road-drag.js";
@@ -51,6 +51,7 @@ const barBuildings = document.getElementById("barBuildings");
 const barIntersections = document.getElementById("barIntersections");
 const modeChipEl = document.getElementById("modeChip");
 const modeHintEl = document.getElementById("modeHint");
+const panelHintEl = document.getElementById("panelHint");
 const hudEl = document.querySelector(".hud.panel");
 const hudToggleBtn = document.getElementById("hudToggleBtn");
 const placeTreeBtn = document.getElementById("placeTreeBtn");
@@ -70,6 +71,7 @@ const camera = {
 
 const input = {
   drawingRoad: false,
+  pressing: false,
   panning: false,
   drag: null,
   panStartScreen: null,
@@ -164,36 +166,39 @@ function setSaveStatus(message, isError = false) {
 }
 
 function setModeUI(mode) {
-  // idle | draw | pan
+  let hint = "드래그로 길을 긋습니다. 휠로 더 가까이 보고, 우클릭으로 카메라를 옮깁니다.";
   if (mode === "draw") {
     modeChipEl.textContent = "도로 드래그 중";
     modeChipEl.className = "chip chip--mode is-draw";
-    modeHintEl.textContent = "드래그를 놓으면 도로가 됩니다.";
+    hint = "드래그를 놓으면 도로가 됩니다.";
   } else if (mode === "pan") {
     modeChipEl.textContent = "카메라 이동";
     modeChipEl.className = "chip chip--mode is-pan";
-    modeHintEl.textContent = "우클릭 드래그로 카메라를 이동합니다.";
+    hint = "끄는 쪽으로 카메라가 따라갑니다.";
   } else if (mode === "place") {
     const spec = getDecorationSpec(getPlacement()?.kind);
     modeChipEl.textContent = `${spec?.label ?? "장식"} 배치`;
     modeChipEl.className = "chip chip--mode is-draw";
-    modeHintEl.textContent = "클릭한 빈 곳에 놓습니다. 배치 취소 또는 Esc로 도로 그리기로 돌아갑니다.";
+    hint = `${spec?.label ?? "장식"}을 놓을 빈 곳을 클릭하세요. 드래그하면 도로를 그립니다.`;
   } else if (mode === "move") {
     modeChipEl.textContent = "장식 이동";
     modeChipEl.className = "chip chip--mode is-pan";
-    modeHintEl.textContent = "장식을 끌어 빈 곳에 놓습니다. Esc로 취소합니다.";
+    hint = "장식을 끌어 빈 곳에 놓습니다. Esc로 취소합니다.";
   } else if (mode === "delete") {
     modeChipEl.textContent = "장식 삭제";
     modeChipEl.className = "chip chip--mode is-pan";
-    modeHintEl.textContent = "지울 장식을 클릭합니다. Esc로 도로 그리기로 돌아갑니다.";
+    hint = "지울 장식을 클릭합니다. Esc로 도로 그리기로 돌아갑니다.";
   } else if (mode === "erase") {
     modeChipEl.textContent = "도로 지우기";
     modeChipEl.className = "chip chip--mode is-pan";
-    modeHintEl.textContent = "지울 도로 구간을 클릭합니다. Esc로 도로 그리기로 돌아가 다시 그립니다.";
+    hint = "지울 길을 클릭하세요. 드래그하면 도로를 다시 그립니다.";
   } else {
     modeChipEl.textContent = "도로 그리기";
     modeChipEl.className = "chip chip--mode";
-    modeHintEl.textContent = "좌클릭 드래그: 도로 · 우클릭: 카메라 · 휠: 줌 · 꾸미기: 나무·공원·분수";
+  }
+  modeHintEl.textContent = hint;
+  if (panelHintEl) {
+    panelHintEl.textContent = hint;
   }
 }
 
@@ -418,22 +423,48 @@ function resizeCanvasToDisplaySize() {
   }
 }
 
+const BOARD_REACH = 600;
+
+function outsideBoard(world) {
+  return !world || Math.abs(world.x) > BOARD_REACH || Math.abs(world.y) > BOARD_REACH;
+}
+
 function drawGrid() {
   ctx.strokeStyle = COLOR_GRID;
   ctx.lineWidth = 1;
-
-  for (let x = -600; x <= 600; x += 30) {
-    const a = worldToScreen({ x, y: -600 }, camera);
-    const b = worldToScreen({ x, y: 600 }, camera);
+  const corners = [
+    { x: 0, y: 0 },
+    { x: canvas.width, y: 0 },
+    { x: 0, y: canvas.height },
+    { x: canvas.width, y: canvas.height },
+  ].map((point) => screenToWorld(point, camera));
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const point of corners) {
+    minX = Math.min(minX, point.x);
+    maxX = Math.max(maxX, point.x);
+    minY = Math.min(minY, point.y);
+    maxY = Math.max(maxY, point.y);
+  }
+  const step = 30;
+  const pad = step * 2;
+  const x0 = Math.floor((minX - pad) / step) * step;
+  const x1 = Math.ceil((maxX + pad) / step) * step;
+  const y0 = Math.floor((minY - pad) / step) * step;
+  const y1 = Math.ceil((maxY + pad) / step) * step;
+  for (let x = x0; x <= x1; x += step) {
+    const a = worldToScreen({ x, y: y0 }, camera);
+    const b = worldToScreen({ x, y: y1 }, camera);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
   }
-
-  for (let y = -600; y <= 600; y += 30) {
-    const a = worldToScreen({ x: -600, y }, camera);
-    const b = worldToScreen({ x: 600, y }, camera);
+  for (let y = y0; y <= y1; y += step) {
+    const a = worldToScreen({ x: x0, y }, camera);
+    const b = worldToScreen({ x: x1, y }, camera);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
@@ -1009,32 +1040,27 @@ function drawDecorationGhost() {
   }
 }
 
-function sharesRoadEnd(road, point) {
-  return state.roads.some((other) => {
-    if (other.id === road.id) {
-      return false;
-    }
-    return (
-      Math.hypot(other.start.x - point.x, other.start.y - point.y) < 2 ||
-      Math.hypot(other.end.x - point.x, other.end.y - point.y) < 2
-    );
-  });
-}
-
 function carAlong(road, car) {
-  const len = Math.hypot(road.end.x - road.start.x, road.end.y - road.start.y) || 1;
-  let along = Math.max(0, Math.min(len, car.distance));
-  const inset = 42;
-  if (len <= inset * 2 + 4) {
-    return { along, len };
+  const span = driveSpan(road, state.roads);
+  if (!span) {
+    return null;
   }
-  if (along < inset && sharesRoadEnd(road, road.start)) {
-    along = inset;
+  const halfWorld = Math.max(52, 34 * camera.zoom) / 2 / Math.max(camera.zoom, 0.5) + 20;
+  let from = span.from;
+  let to = span.to;
+  if (from > 0) {
+    from = Math.max(from, halfWorld);
   }
-  if (len - along < inset && sharesRoadEnd(road, road.end)) {
-    along = len - inset;
+  if (to < span.len) {
+    to = Math.min(to, span.len - halfWorld);
   }
-  return { along, len };
+  if (to - from < 8) {
+    return null;
+  }
+  return {
+    along: Math.max(from, Math.min(to, car.distance)),
+    len: span.len,
+  };
 }
 
 function drawVehicle(color) {
@@ -1113,6 +1139,9 @@ function drawActors() {
       continue;
     }
     const travel = carAlong(road, car);
+    if (!travel) {
+      continue;
+    }
     const point = worldToScreen(
       {
         x: road.start.x + (road.end.x - road.start.x) * (travel.along / travel.len),
@@ -1425,12 +1454,48 @@ function performUndo() {
 
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
+function beginPan(screen) {
+  input.panning = true;
+  input.panStartScreen = screen;
+  input.panStartOffset = { x: camera.offsetX, y: camera.offsetY };
+  setModeUI("pan");
+}
+
+function beginRoadDrag(world) {
+  cancelPlacement();
+  decorate.tool = "road";
+  decorate.movingId = null;
+  decorate.previewCenter = null;
+  syncDecorateButtons();
+  input.drawingRoad = true;
+  input.drag = createRoadDrag(world);
+  input.hoverWorld = null;
+  setModeUI("draw");
+  canvas.style.cursor = "crosshair";
+}
+
+function restoreToolMode() {
+  if (decorate.tool === "place") {
+    setModeUI("place");
+    canvas.style.cursor = "copy";
+  } else if (decorate.tool === "move") {
+    setModeUI("move");
+    canvas.style.cursor = "grab";
+  } else if (decorate.tool === "delete") {
+    setModeUI("delete");
+    canvas.style.cursor = "not-allowed";
+  } else if (decorate.tool === "erase") {
+    setModeUI("erase");
+    canvas.style.cursor = "not-allowed";
+  } else {
+    setModeUI("idle");
+    canvas.style.cursor = "crosshair";
+  }
+}
+
 canvas.addEventListener("mousedown", (event) => {
   if (event.button === 2) {
-    input.panning = true;
-    input.panStartScreen = getScreenPoint(event);
-    input.panStartOffset = { x: camera.offsetX, y: camera.offsetY };
-    setModeUI("pan");
+    beginPan(getScreenPoint(event));
     return;
   }
 
@@ -1440,6 +1505,7 @@ canvas.addEventListener("mousedown", (event) => {
 
   const screen = getScreenPoint(event);
   const world = screenToWorld(screen, camera);
+  input.pressing = true;
   decorate.pointerStart = screen;
 
   if (decorate.tool === "place") {
@@ -1464,9 +1530,12 @@ canvas.addEventListener("mousedown", (event) => {
     return;
   }
 
-  input.drawingRoad = true;
-  input.drag = createRoadDrag(world);
-  setModeUI("draw");
+  if (outsideBoard(world)) {
+    beginPan(screen);
+    return;
+  }
+
+  beginRoadDrag(world);
 });
 
 canvas.addEventListener("mousemove", (event) => {
@@ -1483,7 +1552,17 @@ canvas.addEventListener("mousemove", (event) => {
     return;
   }
 
-  if (decorate.tool === "place" || decorate.tool === "erase") {
+  if (
+    input.pressing &&
+    !input.drawingRoad &&
+    (decorate.tool === "place" || decorate.tool === "erase") &&
+    decorate.pointerStart &&
+    screenDistance(decorate.pointerStart, screen) >= 14
+  ) {
+    beginRoadDrag(screenToWorld(decorate.pointerStart, camera));
+  }
+
+  if ((decorate.tool === "place" || decorate.tool === "erase") && !input.drawingRoad) {
     input.hoverWorld = screenToWorld(screen, camera);
     return;
   }
@@ -1497,20 +1576,15 @@ canvas.addEventListener("mousemove", (event) => {
 });
 
 window.addEventListener("mouseup", (event) => {
-  if (event.button === 2) {
+  input.pressing = false;
+  if (input.panning) {
     input.panning = false;
-    if (decorate.tool === "place") {
-      setModeUI("place");
-    } else if (decorate.tool === "move") {
-      setModeUI("move");
-      canvas.style.cursor = "grab";
-    } else if (decorate.tool === "delete") {
-      setModeUI("delete");
-    } else if (decorate.tool === "erase") {
-      setModeUI("erase");
-    } else {
-      setModeUI("idle");
-    }
+    decorate.pointerStart = null;
+    restoreToolMode();
+    return;
+  }
+
+  if (event.button === 2) {
     return;
   }
 

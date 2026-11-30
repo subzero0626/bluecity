@@ -28,7 +28,7 @@ const { boxesOverlap, buildingBox, layoutTrees, roadTooClose, treeBox } = await 
   "../src/placement.js"
 );
 const { crosswalksFor } = await import("../src/markings.js");
-const { createLife, stepLife } = await import("../src/life.js");
+const { carPoint, createLife, stepLife } = await import("../src/life.js");
 
 function clearAll() {
   store.clear();
@@ -195,11 +195,38 @@ clearAll();
   assert.ok(Math.abs(person.along) <= person.span / 2 + 0.001);
 }
 
+clearAll();
+
+{
+  addRoad({ x: 0, y: 0 }, { x: 200, y: 0 });
+  addRoad({ x: 100, y: -80 }, { x: 100, y: 80 });
+  const life = createLife();
+  let nearest = Infinity;
+  for (let frame = 0; frame < 400; frame += 1) {
+    stepLife(life, state.roads, state.buildings, 0.16);
+    for (const car of life.cars) {
+      const road = state.roads.find((item) => item.id === car.roadId);
+      const point = carPoint(road, car);
+      for (const intersection of state.intersections) {
+        nearest = Math.min(
+          nearest,
+          Math.hypot(point.x - intersection.point.x, point.y - intersection.point.y)
+        );
+      }
+    }
+  }
+  assert.ok(life.cars.length > 0, "a long arm still has a car");
+  assert.ok(nearest >= 48, `a car stopped ${nearest} from the crossing`);
+}
+
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 const placeFn = main.slice(main.indexOf("function placeAt"), main.indexOf("function moveAt"));
 assert.match(placeFn, /resetDecorateTool\(false\)/);
 assert.match(main, /function roadChains/);
 assert.match(main, /function carAlong/);
+assert.match(main, /panelHintEl\.textContent = hint/);
+assert.match(main, /outsideBoard\(world\)/);
+assert.match(main, /beginRoadDrag\(screenToWorld\(decorate\.pointerStart, camera\)\)/);
 assert.match(main, /function drawVehicle/);
 assert.match(main, /sx \* axle, sy \* track, wheelR/);
 assert.match(main, /shade\(color, 0\.55\)/);
