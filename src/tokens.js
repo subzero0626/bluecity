@@ -23,6 +23,10 @@ export const CELL_DIAG = CELL_L * Math.SQRT2;
 export const ROAD_WIDTH = 0.95;
 export const ANGLE_STEP_DEG = 45;
 export const MIN_CELLS = 1;
+/** One stroke max: house-width cells (ortho L / diag L√2 counted per step). */
+export const MAX_CELLS = 8;
+/** Grab radius for attaching to existing road ends / edge cell points. */
+export const CONNECT_RADIUS = CELL_L * 0.65;
 
 /** Motion from design-tokens.md — short, no bounce/glow. */
 export const motion = {
