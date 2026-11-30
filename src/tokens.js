@@ -136,6 +136,14 @@ export const motion = {
   zoomHalfLifeMs: 110,
   carFollowHalfLifeMs: 90,
   previewHalfLifeMs: 70,
+  /** --motion-place-house / tree / surface (design B · B implements). */
+  placeHouseMs: 200,
+  placeTreeMs: 180,
+  placeSurfaceMs: 160,
+  placeHouseFrom: 0.85,
+  placeHousePeak: 1.05,
+  placeTreeFrom: 0.8,
+  placeTreePeak: 1.04,
   reduceCapMs: 80,
   reduceOffMs: 0,
   easeOut: (t) => {

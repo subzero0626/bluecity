@@ -5,6 +5,7 @@ import {
   makeWater,
   houseClearRadius,
 } from "./shapes.js";
+import { motionMs, placeScale } from "./motion.js";
 import {
   CELL_L,
   HOUSE_FOOTPRINT,
@@ -204,10 +205,9 @@ export class PropPlacer {
     obj.position.set(x, obj.position.y || 0, z);
     if (kind === "house" || kind === "tree") obj.rotation.y = yaw;
     else obj.rotation.y = yaw + (Math.random() - 0.5) * 0.35;
-    if (kind === "house" || kind === "tree") obj.scale.setScalar(0.9);
     this.group.add(obj);
     this.occupied.push({ x, z, r, kind });
-    if (kind === "house" || kind === "tree") this._popIn(obj);
+    this._placeIn(obj, kind);
     return obj;
   }
 
@@ -252,15 +252,61 @@ export class PropPlacer {
     return true;
   }
 
-  _popIn(obj) {
+  /**
+   * --motion-place-*: house/tree scale chewy; surface opacity only.
+   * Respects prefers-reduced-motion via motionMs.
+   */
+  _placeIn(obj, kind) {
+    if (isSurface(kind)) {
+      const dur = motionMs(motion.placeSurfaceMs);
+      setOpacity(obj, 0, true);
+      if (dur <= 0) {
+        setOpacity(obj, 1, false);
+        return;
+      }
+      const t0 = performance.now();
+      const animate = (now) => {
+        const u = Math.min(1, (now - t0) / dur);
+        setOpacity(obj, motion.easeOut(u), u < 1);
+        if (u < 1) requestAnimationFrame(animate);
+        else setOpacity(obj, 1, false);
+      };
+      requestAnimationFrame(animate);
+      return;
+    }
+
+    const from = kind === "tree" ? motion.placeTreeFrom : motion.placeHouseFrom;
+    const peak = kind === "tree" ? motion.placeTreePeak : motion.placeHousePeak;
+    const dur = motionMs(
+      kind === "tree" ? motion.placeTreeMs : motion.placeHouseMs
+    );
+    if (dur <= 0) {
+      obj.scale.setScalar(1);
+      return;
+    }
+    obj.scale.setScalar(from);
     const t0 = performance.now();
     const animate = (now) => {
-      const u = Math.min(1, (now - t0) / motion.snapAttachMs);
-      obj.scale.setScalar(0.9 * (0.88 + 0.12 * motion.easeOut(u)));
+      const u = Math.min(1, (now - t0) / dur);
+      obj.scale.setScalar(placeScale(u, from, peak, 1));
       if (u < 1) requestAnimationFrame(animate);
+      else obj.scale.setScalar(1);
     };
     requestAnimationFrame(animate);
   }
+}
+
+function setOpacity(root, opacity, transparent) {
+  root.traverse((o) => {
+    if (!o.material) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      m.transparent = transparent || opacity < 1;
+      m.opacity = opacity;
+      m.depthWrite = opacity >= 1;
+      m.needsUpdate = true;
+    }
+  });
 }
 
 function isBuilding(kind) {
