@@ -30,9 +30,18 @@
   --motion-road-preview: 140ms;
   --motion-snap-attach: 200ms;
   --motion-button: 90ms;
-  --motion-button-release: 120ms;
+  --motion-button-release: 150ms;
   --motion-hud-hover: 100ms;
   --motion-hud-select: 120ms;
+  --motion-ease-chewy: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --hud-selected-style: color-only;
+  --hud-selected-bar: off;
+  --select-outline: 1px;
+  --cursor-draw: crosshair;
+  --cursor-select: default;
+  --cursor-erase: not-allowed;
+  --cursor-hud: pointer;
+  --cursor-pan: grab;
   --motion-empty-hint-in: 320ms;
   --motion-empty-hint-pulse: 900ms;
   --motion-empty-hint-pulse-period: 1800ms;
@@ -140,8 +149,9 @@ body,
   display: grid;
   place-items: center;
   transform: scale(1);
+  cursor: var(--cursor-hud);
   transition:
-    transform var(--motion-hud-hover) var(--motion-ease),
+    transform var(--motion-button-release) var(--motion-ease-chewy),
     background-color var(--motion-hud-hover) var(--motion-ease),
     border-color var(--motion-hud-select) var(--motion-ease),
     color var(--motion-hud-select) var(--motion-ease);
@@ -165,7 +175,10 @@ body,
   background: var(--color-road);
   color: var(--color-accent);
   transform: scale(0.94);
-  transition-duration: var(--motion-button);
+  transition:
+    transform var(--motion-button) cubic-bezier(0.4, 0, 1, 1),
+    background-color var(--motion-button) var(--motion-ease),
+    color var(--motion-button) var(--motion-ease);
 }
 
 .hud-corner.is-selected {
@@ -263,6 +276,151 @@ body,
 
 .toast-fail.is-ink {
   color: var(--color-ink);
+}
+
+/* Bottom tools — max 3 · color-only selected · no underline bar */
+.hud-tools {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  display: flex;
+  gap: var(--hud-gap);
+  align-items: center;
+}
+
+.hud-tool {
+  width: var(--hud-hit);
+  height: var(--hud-hit);
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-ink);
+  opacity: 0.55;
+  cursor: var(--cursor-hud);
+  display: grid;
+  place-items: center;
+  transform: scale(1);
+  transition:
+    transform var(--motion-button-release) var(--motion-ease-chewy),
+    background-color var(--motion-hud-hover) var(--motion-ease),
+    color var(--motion-hud-select) var(--motion-ease),
+    opacity var(--motion-hud-select) var(--motion-ease);
+}
+
+.hud-tool:hover {
+  background: var(--color-road);
+  color: var(--color-ink);
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+.hud-tool:active {
+  background: var(--color-road);
+  color: var(--color-accent);
+  opacity: 1;
+  transform: scale(0.92);
+  transition:
+    transform var(--motion-button) cubic-bezier(0.4, 0, 1, 1),
+    background-color var(--motion-button) var(--motion-ease),
+    color var(--motion-button) var(--motion-ease);
+}
+
+/* --hud-selected-style: color-only · --hud-selected-bar: off */
+.hud-tool.is-selected {
+  background: var(--color-bg);
+  color: var(--color-accent);
+  opacity: 1;
+  transform: scale(1);
+  box-shadow: none;
+}
+
+.hud-tool:focus {
+  outline: none;
+}
+
+.hud-tool:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.hud-tool-icon {
+  width: var(--hud-icon);
+  height: var(--hud-icon);
+  display: block;
+  position: relative;
+}
+
+.hud-tool-icon--draw::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 50%;
+  height: 3px;
+  margin-top: -1.5px;
+  background: currentColor;
+  border-radius: 1px;
+  transform: rotate(-28deg);
+}
+
+.hud-tool-icon--select::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: var(--select-outline) solid currentColor;
+  border-radius: 2px;
+}
+
+.hud-tool-icon--erase::before,
+.hud-tool-icon--erase::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: currentColor;
+}
+
+.hud-tool-icon--erase::before {
+  transform: rotate(45deg);
+}
+
+.hud-tool-icon--erase::after {
+  transform: rotate(-45deg);
+}
+
+.select-label {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  bottom: calc(1.25rem + var(--hud-hit) + 12px);
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--color-ink);
+  opacity: 0.85;
+  transition: opacity var(--motion-hud-select) var(--motion-ease);
+}
+
+#game.cursor-draw {
+  cursor: var(--cursor-draw);
+}
+
+#game.cursor-select {
+  cursor: var(--cursor-select);
+}
+
+#game.cursor-erase {
+  cursor: var(--cursor-erase);
+}
+
+#game.cursor-pan {
+  cursor: grabbing;
 }
 
 /* Backlog 12: empty-map one-line hint */
@@ -378,6 +536,7 @@ body,
     --motion-button-release: var(--motion-reduce-cap);
     --motion-hud-hover: var(--motion-reduce-cap);
     --motion-hud-select: var(--motion-reduce-cap);
+    --motion-ease-chewy: var(--motion-ease);
     --motion-empty-hint-in: var(--motion-reduce-cap);
     --motion-empty-hint-pulse: var(--motion-reduce-off);
     --motion-empty-hint-pulse-period: var(--motion-reduce-off);
@@ -405,7 +564,9 @@ body,
   }
 
   .hud-corner:hover,
-  .hud-corner:active {
+  .hud-corner:active,
+  .hud-tool:hover,
+  .hud-tool:active {
     transform: scale(1);
   }
 

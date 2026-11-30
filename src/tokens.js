@@ -118,7 +118,8 @@ export const motion = {
   roadPreviewMs: 140,
   snapAttachMs: 200,
   buttonMs: 90,
-  buttonReleaseMs: 120,
+  /** --motion-button-release (chewy) */
+  buttonReleaseMs: 150,
   hudHoverMs: 100,
   hudSelectMs: 120,
   emptyHintInMs: 320,
