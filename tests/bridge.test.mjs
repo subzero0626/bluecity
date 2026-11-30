@@ -18,6 +18,7 @@ globalThis.localStorage = {
 };
 
 const { loadState, resetState, saveState, state } = await import("../src/state.js");
+const { addRoad } = await import("../src/city.js");
 const { beginPlacement, commitPlacement, DECORATIONS } = await import("../src/decorations.js");
 const { acceptOffer, offerChoices, UNLOCKABLES } = await import("../src/collect.js");
 
@@ -44,8 +45,9 @@ assert.equal(beginPlacement("bridge").reason, "locked");
 state.roadStrokes = 3;
 assert.equal(offerChoices(3, []).some((item) => item.kind === "bridge"), true);
 assert.equal(acceptOffer("bridge").ok, true);
+addRoad({ x: 0, y: 0 }, { x: 100, y: 0 });
 assert.equal(beginPlacement("bridge").ok, true);
-const placed = commitPlacement({ x: 180, y: 220 });
+const placed = commitPlacement({ x: 8, y: 0 });
 assert.equal(placed.ok, true);
 assert.equal(placed.decoration.kind, "bridge");
 assert.equal("power" in placed.decoration, false);
@@ -55,7 +57,7 @@ resetState();
 assert.equal(loadState(saved.entry.id).ok, true);
 assert.equal(state.ownedKinds.includes("bridge"), true);
 assert.equal(state.decorations[0].kind, "bridge");
-assert.equal(state.decorations[0].center.y, 220);
+assert.equal(state.decorations[0].center.y, 0);
 
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 assert.match(main, /kind === "bridge"/);

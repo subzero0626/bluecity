@@ -4,10 +4,10 @@ export const MARKINGS = {
   dash: 6,
   gap: 4,
   freeInset: 3,
-  junctionInset: 12,
-  crossOffset: 5,
+  junctionInset: 18,
+  crossOffset: 6,
   stripeCount: 4,
-  stripeGap: 1.6,
+  stripeGap: 3.2,
   lane: "#f7f4ee",
   zebra: "#f7f4ee",
 };
@@ -75,10 +75,38 @@ export function crosswalkCenters(point, tip) {
   return centers;
 }
 
+function headingBetween(point, tip) {
+  return Math.atan2(tip.y - point.y, tip.x - point.x);
+}
+
+export function junctionNeedsCrosswalk(point, arms) {
+  if (arms.length < 2) {
+    return false;
+  }
+  const headings = arms.map((arm) => headingBetween(point, arm.tip));
+  for (let i = 0; i < headings.length; i += 1) {
+    for (let j = i + 1; j < headings.length; j += 1) {
+      let turn = Math.abs(headings[i] - headings[j]) % (Math.PI * 2);
+      if (turn > Math.PI) {
+        turn = Math.PI * 2 - turn;
+      }
+      const degrees = (turn * 180) / Math.PI;
+      if (degrees > 25 && degrees < 155) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function crosswalksFor(intersections, roads) {
   const packs = [];
   for (const intersection of intersections) {
-    for (const arm of armsAt(intersection.point, roads)) {
+    const arms = armsAt(intersection.point, roads);
+    if (!junctionNeedsCrosswalk(intersection.point, arms)) {
+      continue;
+    }
+    for (const arm of arms) {
       const centers = crosswalkCenters(intersection.point, arm.tip);
       if (centers.length === 0) {
         continue;

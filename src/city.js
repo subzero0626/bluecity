@@ -5,7 +5,7 @@ import {
   sampleAlongLine,
   segmentIntersection,
 } from "./geometry.js";
-import { findBuildingCenter } from "./placement.js";
+import { boxesOverlap, buildingBox, findBuildingCenter, roadTooClose } from "./placement.js";
 import { finalizeDragPoints } from "./road-drag.js";
 import { nextId, recordRoadStroke, state } from "./state.js";
 
@@ -110,7 +110,9 @@ function maybePlaceBuilding(center, tangent, index) {
 }
 
 function spawnBuildingsForRoad(road) {
-  let points = sampleAlongLine(road.start, road.end, 20);
+  let points = sampleAlongLine(road.start, road.end, 20).filter(
+    (point) => distance(point, road.start) > 14 && distance(point, road.end) > 14
+  );
   if (points.length === 0) {
     points = [
       {
@@ -134,6 +136,54 @@ function spawnBuildingsForRoad(road) {
   return added;
 }
 
+function nearestRoadTangent(point) {
+  let best = { x: 1, y: 0 };
+  let bestDist = Infinity;
+  for (const road of state.roads) {
+    const dist = pointToSegmentDistance(point, road.start, road.end);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = normalize({ x: road.end.x - road.start.x, y: road.end.y - road.start.y });
+    }
+  }
+  return best;
+}
+
+function settleBuildings() {
+  const zoom = 1.8;
+  const kept = [];
+  for (const building of state.buildings) {
+    const box = buildingBox(building.center, building.w, building.h, zoom);
+    const tight = buildingBox(building.center, building.w, building.h, 1);
+    const blocked =
+      roadTooClose(box, state.roads, zoom) ||
+      roadTooClose(tight, state.roads, 1) ||
+      kept.some((other) =>
+        boxesOverlap(box, buildingBox(other.center, other.w, other.h, zoom), 4)
+      );
+    if (!blocked) {
+      kept.push(building);
+      continue;
+    }
+    const center = findBuildingCenter(
+      building.center,
+      nearestRoadTangent(building.center),
+      { w: building.w, h: building.h },
+      state.roads,
+      kept,
+      1,
+      zoom
+    );
+    if (!center) {
+      continue;
+    }
+    building.center = center;
+    kept.push(building);
+  }
+  state.buildings.length = 0;
+  state.buildings.push(...kept);
+}
+
 export function addRoad(start, end) {
   if (distance(start, end) < ROAD_RULES.minLength) {
     return { ok: false, buildingsAdded: 0 };
@@ -150,6 +200,7 @@ export function addRoad(start, end) {
   // Spawn against original geometry before intersection splits rewrite the road list.
   const buildingsAdded = spawnBuildingsForRoad(road);
   recomputeIntersections();
+  settleBuildings();
 
   return { ok: true, buildingsAdded, strokes: state.roadStrokes, segments: state.roads.length };
 }
@@ -183,6 +234,7 @@ export function commitRoadDrag(drag) {
   }
   recordRoadStroke();
   recomputeIntersections();
+  settleBuildings();
   return { ok: true, buildingsAdded, strokes: state.roadStrokes, segments: state.roads.length };
 }
 

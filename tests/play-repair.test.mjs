@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem(key) {
+    return store.has(key) ? store.get(key) : null;
+  },
+  setItem(key, value) {
+    store.set(key, String(value));
+  },
+  removeItem(key) {
+    store.delete(key);
+  },
+  clear() {
+    store.clear();
+  },
+};
+
+const { resetState, state } = await import("../src/state.js");
+const { acceptOffer } = await import("../src/collect.js");
+const { addRoad, commitRoadDrag } = await import("../src/city.js");
+const { beginPlacement, commitPlacement, getDecorationSpec, placementBlockReason } = await import(
+  "../src/decorations.js"
+);
+const { createRoadDrag, updateRoadDrag } = await import("../src/road-drag.js");
+const { boxesOverlap, buildingBox, layoutTrees, roadTooClose, treeBox } = await import(
+  "../src/placement.js"
+);
+const { crosswalksFor } = await import("../src/markings.js");
+
+function clearAll() {
+  store.clear();
+  resetState();
+}
+
+function assertCityClear(label, zoom) {
+  for (const building of state.buildings) {
+    assert.equal(
+      roadTooClose(buildingBox(building.center, building.w, building.h, zoom), state.roads, zoom),
+      false,
+      `${label}: ${building.type} sits on a road`
+    );
+  }
+  for (let i = 0; i < state.buildings.length; i += 1) {
+    for (let j = i + 1; j < state.buildings.length; j += 1) {
+      const a = state.buildings[i];
+      const b = state.buildings[j];
+      assert.equal(
+        boxesOverlap(
+          buildingBox(a.center, a.w, a.h, zoom),
+          buildingBox(b.center, b.w, b.h, zoom),
+          2
+        ),
+        false,
+        `${label}: buildings overlap`
+      );
+    }
+  }
+  const trees = layoutTrees(state.buildings, state.roads, zoom);
+  for (const tree of trees) {
+    const box = treeBox(tree.center, zoom);
+    assert.equal(roadTooClose(box, state.roads, zoom), false, `${label}: tree sits on a road`);
+    for (const building of state.buildings) {
+      assert.equal(
+        boxesOverlap(box, buildingBox(building.center, building.w, building.h, zoom), 1),
+        false,
+        `${label}: tree overlaps a building`
+      );
+    }
+  }
+  for (let i = 0; i < trees.length; i += 1) {
+    for (let j = i + 1; j < trees.length; j += 1) {
+      assert.equal(
+        boxesOverlap(treeBox(trees[i].center, zoom), treeBox(trees[j].center, zoom), 1),
+        false,
+        `${label}: trees overlap`
+      );
+    }
+  }
+}
+
+clearAll();
+
+{
+  let drag = createRoadDrag({ x: 0, y: 0 });
+  for (let i = 1; i <= 24; i += 1) {
+    drag = updateRoadDrag(drag, { x: i * 6, y: i * 2.4 });
+  }
+  assert.equal(drag.points.length, 1, "a straight diagonal drag stays one segment");
+  const result = commitRoadDrag(drag);
+  assert.equal(result.ok, true);
+  assert.equal(state.roads.length, 1, "committing that drag does not leave alternating stubs");
+}
+
+clearAll();
+
+{
+  addRoad({ x: 0, y: 0 }, { x: 80, y: 0 });
+  addRoad({ x: 80, y: 0 }, { x: 160, y: 3 });
+  assert.equal(crosswalksFor(state.intersections, state.roads).length, 0, "a slight kink is not a crosswalk");
+  addRoad({ x: 40, y: -40 }, { x: 40, y: 40 });
+  assert.ok(crosswalksFor(state.intersections, state.roads).length >= 4, "a real crossing still gets crosswalks");
+  assertCityClear("crossing", 1);
+  assertCityClear("crossing-play", 1.8);
+}
+
+clearAll();
+
+{
+  let drag = createRoadDrag({ x: 0, y: 0 });
+  drag = updateRoadDrag(drag, { x: 70, y: 0 });
+  drag = updateRoadDrag(drag, { x: 70, y: 70 });
+  commitRoadDrag(drag);
+  assert.ok(state.roads.length >= 2);
+  assertCityClear("corner", 1);
+  assertCityClear("corner-play", 1.8);
+}
+
+clearAll();
+
+{
+  addRoad({ x: 0, y: 0 }, { x: 120, y: 0 });
+  state.roadStrokes = 3;
+  assert.equal(acceptOffer("bridge").ok, true);
+  const spec = getDecorationSpec("bridge");
+  assert.ok(spec.radius * (spec.drawScale || 1) > 20, "the bridge should draw larger than a house");
+  assert.equal(beginPlacement("bridge").ok, true);
+  assert.equal(placementBlockReason("bridge", { x: 0, y: 80 }), "needs_road");
+  const placed = commitPlacement({ x: 8, y: 0 });
+  assert.equal(placed.ok, true, "a bridge can sit across a road");
+}
+
+const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
+const placeFn = main.slice(main.indexOf("function placeAt"), main.indexOf("function moveAt"));
+assert.match(placeFn, /resetDecorateTool\(false\)/);
+assert.match(main, /28 \* camera\.zoom \* 0\.62/);
+assert.match(main, /offer-icon/);
+assert.doesNotMatch(main, /전력|인구|세금|신호등/);
+
+console.log("All play repair tests passed");

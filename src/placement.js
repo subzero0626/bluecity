@@ -77,7 +77,7 @@ function segmentHitsBox(start, end, box, zoom) {
 }
 
 export function roadTooClose(box, roads, zoom = 1) {
-  const margin = roadLineWidth(zoom) / 2 + 2;
+  const margin = roadLineWidth(zoom) / 2 + 8;
   const expanded = {
     minX: box.minX - margin,
     maxX: box.maxX + margin,
@@ -103,18 +103,18 @@ export function pointBeside(anchor, tangent, side, pixels, zoom = 1) {
   );
 }
 
-export function findBuildingCenter(anchor, tangent, type, roads, buildings, preferredSide) {
-  const zoom = 1;
+export function findBuildingCenter(anchor, tangent, type, roads, buildings, preferredSide, zoom = 1.8) {
   const sides = [preferredSide, -preferredSide];
   for (const side of sides) {
-    for (let pixels = 8; pixels <= 140; pixels += 3) {
+    for (let pixels = 8; pixels <= 180; pixels += 3) {
       const center = pointBeside(anchor, tangent, side, pixels, zoom);
       const box = buildingBox(center, type.w, type.h, zoom);
-      if (roadTooClose(box, roads, zoom)) {
+      const tight = buildingBox(center, type.w, type.h, 1);
+      if (roadTooClose(box, roads, zoom) || roadTooClose(tight, roads, 1)) {
         continue;
       }
       const overlaps = buildings.some((building) =>
-        boxesOverlap(box, buildingBox(building.center, building.w, building.h, zoom), 3)
+        boxesOverlap(box, buildingBox(building.center, building.w, building.h, zoom), 6)
       );
       if (overlaps) {
         continue;
@@ -161,17 +161,23 @@ function findTreeCenter(building, roads, buildings, trees, zoom) {
   for (const side of [1, -1]) {
     for (let pixels = 8; pixels <= 100; pixels += 3) {
       const center = pointBeside(building.center, tangent, side, pixels, zoom);
-      const box = treeBox(center, zoom);
-      if (roadTooClose(box, roads, zoom)) {
+      const box = treeBox(center, Math.max(zoom, 1.8));
+      const tight = treeBox(center, 1);
+      if (
+        roadTooClose(box, roads, Math.max(zoom, 1.8)) ||
+        roadTooClose(tight, roads, 1)
+      ) {
         continue;
       }
       const hitsBuilding = buildings.some((other) =>
-        boxesOverlap(box, buildingBox(other.center, other.w, other.h, zoom), 2)
+        boxesOverlap(box, buildingBox(other.center, other.w, other.h, Math.max(zoom, 1.8)), 6)
       );
       if (hitsBuilding) {
         continue;
       }
-      const hitsTree = trees.some((tree) => boxesOverlap(box, treeBox(tree.center, zoom), 2));
+      const hitsTree = trees.some((tree) =>
+        boxesOverlap(box, treeBox(tree.center, Math.max(zoom, 1.8)), 6)
+      );
       if (hitsTree) {
         continue;
       }

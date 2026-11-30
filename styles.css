@@ -435,7 +435,7 @@ body {
 }
 
 .offer__card {
-  width: min(340px, calc(100vw - 2rem));
+  width: min(480px, calc(100vw - 2rem));
   background: #fff;
   color: var(--ui-text);
   border: 1px solid var(--ui-border);
@@ -454,6 +454,21 @@ body {
   margin: 0 0 0.75rem;
   color: var(--ui-muted);
   font-size: 0.84rem;
+}
+
+.offer .btn--primary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  height: auto;
+  min-width: 5.5rem;
+}
+
+.offer-icon {
+  width: 84px;
+  height: 48px;
+  background: transparent;
 }
 
 .save-status {

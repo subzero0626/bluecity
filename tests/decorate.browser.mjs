@@ -86,7 +86,7 @@ await sleep(120);
 const placed = await readHud();
 assert.match(placed.decorations, /장식 3/, JSON.stringify(placed));
 assert.match(placed.status, /분수 배치/);
-assert.match(placed.mode, /분수/);
+assert.match(placed.mode, /도로 그리기/);
 
 const treePixels = await sampleAround(1100, 180);
 const parkPixels = await sampleAround(1100, 620);

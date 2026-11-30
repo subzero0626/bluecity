@@ -81,7 +81,14 @@ export function placementBlockReason(kind, center, ignoreId = null) {
   if (!center || !Number.isFinite(center.x) || !Number.isFinite(center.y)) {
     return "invalid_point";
   }
-  if (footprintHitsRoad(center, spec.radius)) {
+  if (spec.kind === "bridge") {
+    const crosses = state.roads.some(
+      (road) => pointToSegmentDistance(center, road.start, road.end) <= 8
+    );
+    if (!crosses) {
+      return "needs_road";
+    }
+  } else if (footprintHitsRoad(center, spec.radius)) {
     return "road";
   }
   if (footprintHitsBuilding(center, spec.radius)) {

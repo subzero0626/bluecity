@@ -97,6 +97,7 @@ const BLOCK_REASON = {
   road: "도로 위에는 놓을 수 없습니다",
   building: "건물과 겹칩니다",
   overlap: "다른 장식과 겹칩니다",
+  needs_road: "도로를 가로질러 놓으세요",
   unknown_kind: "없는 장식입니다",
   invalid_point: "놓을 수 없는 위치입니다",
   no_draft: "배치할 장식을 먼저 고르세요",
@@ -350,6 +351,33 @@ function renderOwned() {
   }
 }
 
+function paintOfferIcon(canvas, spec) {
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.translate(canvas.width / 2, canvas.height / 2 + 6);
+  const r = spec.kind === "bridge" ? 18 : 12;
+  if (spec.kind === "bridge") {
+    ctx.strokeStyle = spec.cable || "#5c6570";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.92, -r * 0.35);
+    ctx.quadraticCurveTo(0, r * 0.15, r * 0.92, -r * 0.35);
+    ctx.stroke();
+    ctx.fillStyle = spec.tower || "#8d8a84";
+    ctx.fillRect(-r, -r * 0.5, 3, r * 0.85);
+    ctx.fillRect(r - 3, -r * 0.5, 3, r * 0.85);
+    ctx.fillStyle = spec.color;
+    ctx.fillRect(-r, r * 0.05, r * 2, 4);
+  } else {
+    ctx.fillStyle = spec.color || "#c4b8a5";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function syncOffer() {
   const modal = document.getElementById("offerModal");
   const box = document.getElementById("offerChoices");
@@ -370,7 +398,14 @@ function syncOffer() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "btn btn--primary";
-    button.textContent = spec.label;
+    const icon = document.createElement("canvas");
+    icon.className = "offer-icon";
+    icon.width = 84;
+    icon.height = 48;
+    paintOfferIcon(icon, spec);
+    const label = document.createElement("span");
+    label.textContent = spec.label;
+    button.append(icon, label);
     button.addEventListener("click", () => {
       pushHistory();
       acceptOffer(spec.kind);
@@ -502,7 +537,7 @@ function drawCrosswalkStripe(center, origin, tip) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy) || 1;
-  const across = roadLineWidth(camera.zoom) * 0.42;
+  const across = roadLineWidth(camera.zoom) * 0.92;
   const screen = worldToScreen(center, camera);
   const px = -dy / len;
   const py = dx / len;
@@ -580,7 +615,7 @@ function drawTreeAt(center) {
 }
 
 function drawTrees() {
-  const trees = layoutTrees(state.buildings, state.roads, 1);
+  const trees = layoutTrees(state.buildings, state.roads, camera.zoom);
   for (const tree of trees) {
     drawTreeAt(worldToScreen(tree.center, camera));
   }
@@ -626,7 +661,7 @@ function drawOneDecoration(deco, alpha, invalid) {
     jet: "#e7fbff",
   };
   const center = worldToScreen(deco.center, camera);
-  const r = spec.radius * camera.zoom;
+  const r = spec.radius * (spec.drawScale || 1) * camera.zoom;
   ctx.save();
   ctx.translate(center.x, center.y);
   ctx.globalAlpha = alpha;
@@ -683,14 +718,14 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.strokeStyle = spec.cable || "#5c6570";
     ctx.lineWidth = Math.max(1.5, r * 0.06);
     ctx.beginPath();
-    ctx.moveTo(-r * 0.72, -r * 0.55);
-    ctx.quadraticCurveTo(0, r * 0.05, r * 0.72, -r * 0.55);
+    ctx.moveTo(-r * 0.92, -r * 0.48);
+    ctx.quadraticCurveTo(0, r * 0.2, r * 0.92, -r * 0.48);
     ctx.stroke();
     ctx.fillStyle = spec.tower || "#8d8a84";
-    ctx.fillRect(-r * 0.8, -r * 0.72, r * 0.12, r * 0.9);
-    ctx.fillRect(r * 0.68, -r * 0.72, r * 0.12, r * 0.9);
+    ctx.fillRect(-r * 0.98, -r * 0.62, r * 0.12, r * 1.05);
+    ctx.fillRect(r * 0.86, -r * 0.62, r * 0.12, r * 1.05);
     ctx.fillStyle = spec.color;
-    ctx.fillRect(-r * 0.72, r * 0.02, r * 1.44, r * 0.12);
+    ctx.fillRect(-r * 0.98, r * 0.08, r * 1.96, r * 0.16);
   } else if (deco.kind === "tunnel") {
     ctx.fillStyle = spec.color;
     ctx.beginPath();
@@ -848,11 +883,20 @@ function drawActors() {
       continue;
     }
     const point = worldToScreen(carPoint(road, car), camera);
+    const from = worldToScreen(road.start, camera);
+    const to = worldToScreen(road.end, camera);
     ctx.save();
     ctx.translate(point.x, point.y);
+    ctx.rotate(Math.atan2(to.y - from.y, to.x - from.x));
+    const length = Math.max(22, 28 * camera.zoom * 0.62);
+    const width = Math.max(12, 14 * camera.zoom * 0.5);
     ctx.fillStyle = car.color;
     ctx.beginPath();
-    ctx.ellipse(0, 0, Math.max(3.5, 5.5 * camera.zoom * 0.35), Math.max(2.2, 3.2 * camera.zoom * 0.35), 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, length / 2, width / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#243044";
+    ctx.beginPath();
+    ctx.ellipse(length * 0.12, 0, length * 0.16, width * 0.26, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -1076,6 +1120,7 @@ function placeAt(world) {
   setStatus(`${spec.label} 배치`, "ok");
   showToast(`${spec.label} 배치`, "ok");
   input.hoverWorld = null;
+  resetDecorateTool(false);
   refreshHud();
 }
 
