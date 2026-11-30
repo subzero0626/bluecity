@@ -1,4 +1,4 @@
-import { commitRoadDrag, ROAD_RULES } from "./city.js";
+import { commitRoadDrag, eraseRoad, ROAD_RULES, roadAt } from "./city.js";
 import { acceptOffer, offerChoices } from "./collect.js";
 import {
   beginPlacement,
@@ -65,6 +65,7 @@ const placeFountainBtn = document.getElementById("placeFountainBtn");
 const cancelPlaceBtn = document.getElementById("cancelPlaceBtn");
 const moveDecoBtn = document.getElementById("moveDecoBtn");
 const deleteDecoBtn = document.getElementById("deleteDecoBtn");
+const eraseRoadBtn = document.getElementById("eraseRoadBtn");
 const metricDecorations = document.getElementById("metricDecorations");
 
 const camera = {
@@ -198,6 +199,10 @@ function setModeUI(mode) {
     modeChipEl.textContent = "장식 삭제";
     modeChipEl.className = "chip chip--mode is-pan";
     modeHintEl.textContent = "지울 장식을 클릭합니다. Esc로 도로 그리기로 돌아갑니다.";
+  } else if (mode === "erase") {
+    modeChipEl.textContent = "도로 지우기";
+    modeChipEl.className = "chip chip--mode is-pan";
+    modeHintEl.textContent = "지울 도로 구간을 클릭합니다. Esc로 도로 그리기로 돌아가 다시 그립니다.";
   } else {
     modeChipEl.textContent = "도로 그리기";
     modeChipEl.className = "chip chip--mode";
@@ -800,6 +805,13 @@ function draw(now = 0) {
     }
   }
 
+  if (decorate.tool === "erase" && input.hoverWorld) {
+    const hovered = roadAt(input.hoverWorld);
+    if (hovered) {
+      drawRoadPath([hovered.start, hovered.end], "#c44747", true);
+    }
+  }
+
   drawPlacedDecorations("tree", "fountain", "bench", "statue");
   drawActors();
   drawDecorationGhost();
@@ -829,6 +841,7 @@ function syncDecorateButtons() {
     [placeFountainBtn, decorate.tool === "place" && placement?.kind === "fountain"],
     [moveDecoBtn, decorate.tool === "move"],
     [deleteDecoBtn, decorate.tool === "delete"],
+    [eraseRoadBtn, decorate.tool === "erase"],
   ];
   for (const [button, active] of pairs) {
     button.classList.toggle("is-active", active);
@@ -889,6 +902,35 @@ function selectDeleteTool() {
   setModeUI("delete");
   canvas.style.cursor = "not-allowed";
   setStatus("지울 장식을 클릭하세요.", "info");
+}
+
+function selectEraseTool() {
+  cancelPlacement();
+  decorate.tool = "erase";
+  decorate.movingId = null;
+  decorate.previewCenter = null;
+  syncDecorateButtons();
+  setModeUI("erase");
+  canvas.style.cursor = "not-allowed";
+  setStatus("지울 도로 구간을 클릭하세요.", "info");
+}
+
+function eraseAt(world) {
+  const hit = roadAt(world);
+  if (!hit) {
+    setStatus("지울 도로가 없습니다.", "info");
+    showToast("도로가 없는 곳입니다", "info");
+    return;
+  }
+  pushHistory();
+  const result = eraseRoad(hit.id);
+  if (!result.ok) {
+    dropLastHistory();
+    return;
+  }
+  setStatus("도로 구간을 지웠습니다. 다시 드래그하면 도로를 그립니다.", "ok");
+  showToast("도로 구간 삭제", "ok");
+  refreshHud();
 }
 
 function rejectPlacement(reason) {
@@ -1012,7 +1054,7 @@ canvas.addEventListener("mousedown", (event) => {
     return;
   }
 
-  if (decorate.tool === "delete") {
+  if (decorate.tool === "delete" || decorate.tool === "erase") {
     return;
   }
 
@@ -1035,7 +1077,7 @@ canvas.addEventListener("mousemove", (event) => {
     return;
   }
 
-  if (decorate.tool === "place") {
+  if (decorate.tool === "place" || decorate.tool === "erase") {
     input.hoverWorld = screenToWorld(screen, camera);
     return;
   }
@@ -1058,6 +1100,8 @@ window.addEventListener("mouseup", (event) => {
       canvas.style.cursor = "grab";
     } else if (decorate.tool === "delete") {
       setModeUI("delete");
+    } else if (decorate.tool === "erase") {
+      setModeUI("erase");
     } else {
       setModeUI("idle");
     }
@@ -1091,6 +1135,14 @@ window.addEventListener("mouseup", (event) => {
     decorate.pointerStart = null;
     if (click) {
       deleteAt(world);
+    }
+    return;
+  }
+
+  if (decorate.tool === "erase" && event.button === 0) {
+    decorate.pointerStart = null;
+    if (click) {
+      eraseAt(world);
     }
     return;
   }
@@ -1187,6 +1239,7 @@ placeFountainBtn.addEventListener("click", () => selectPlace("fountain"));
 cancelPlaceBtn.addEventListener("click", () => resetDecorateTool(true));
 moveDecoBtn.addEventListener("click", () => selectMoveTool());
 deleteDecoBtn.addEventListener("click", () => selectDeleteTool());
+eraseRoadBtn.addEventListener("click", () => selectEraseTool());
 
 undoBtn.addEventListener("click", () => {
   performUndo();
