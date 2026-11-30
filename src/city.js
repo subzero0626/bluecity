@@ -1,6 +1,7 @@
 import {
   distance,
   normalize,
+  pointToSegmentDistance,
   sampleAlongLine,
   segmentIntersection,
 } from "./geometry.js";
@@ -183,4 +184,30 @@ export function commitRoadDrag(drag) {
   recordRoadStroke();
   recomputeIntersections();
   return { ok: true, buildingsAdded, strokes: state.roadStrokes, segments: state.roads.length };
+}
+
+export function roadAt(point, limit = 6) {
+  if (!point) {
+    return null;
+  }
+  let best = null;
+  let bestDist = limit;
+  for (const road of state.roads) {
+    const dist = pointToSegmentDistance(point, road.start, road.end);
+    if (dist <= bestDist) {
+      best = road;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+export function eraseRoad(id) {
+  const index = state.roads.findIndex((road) => road.id === id);
+  if (index < 0) {
+    return { ok: false, reason: "missing" };
+  }
+  state.roads.splice(index, 1);
+  recomputeIntersections();
+  return { ok: true, segments: state.roads.length };
 }
