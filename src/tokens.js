@@ -109,6 +109,30 @@ export const shortcuts = {
 };
 
 /**
+ * World z-order (design-tokens «레이어 z-order» — locked).
+ * bg0 · park/water1 · road2 · house/tree3 · car4 · select5 · preview6 · overlay7
+ */
+export const zWorld = {
+  locked: true,
+  bg: 0,
+  surface: 1,
+  park: 1,
+  water: 1,
+  road: 2,
+  building: 3,
+  house: 3,
+  tree: 3,
+  car: 4,
+  select: 5,
+  preview: 6,
+  overlay: 7,
+  previewAboveWorld: true,
+  previewAboveCars: true,
+  previewAboveSelect: true,
+  commitReplacesPreview: "instant",
+};
+
+/**
  * Road edge / cap / seam (design-tokens «edge · 캡 이음매»).
  * Read-only mirror — roads.js already fill-only joints / outer edge.
  */

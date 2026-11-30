@@ -4,6 +4,7 @@ import { damp, dampAngle, motionMs, prefersReducedMotion } from "./motion.js";
 import { RoadBatch } from "./road-batch.js";
 import { midpoint } from "./snap.js";
 import { budget, motion, ROAD_WIDTH, tokens } from "./tokens.js";
+import { orderPreview, orderRoad } from "./z-order.js";
 
 const ROAD_Y = 0.03;
 const EDGE_PAD = 0.1;
@@ -24,6 +25,7 @@ export class RoadNetwork {
 
     this.preview = new THREE.Group();
     this.preview.visible = false;
+    orderPreview(this.preview);
     this.group.add(this.preview);
     this._previewRibbon = new THREE.Group();
     this.preview.add(this._previewRibbon);
@@ -33,6 +35,7 @@ export class RoadNetwork {
     this.preview.add(this._previewJointB);
 
     this.joints = new THREE.Group();
+    orderRoad(this.joints);
     this.group.add(this.joints);
     this._jointByKey = new Map();
 
@@ -118,6 +121,7 @@ export class RoadNetwork {
     mesh.position.set(mid.x, ROAD_Y, mid.z);
     mesh.rotation.y = angleY;
     mesh.userData.batched = true;
+    orderRoad(mesh);
     this.group.add(mesh);
 
     const seg = {
@@ -347,6 +351,8 @@ function rebuildRectRibbon(group, length, preview, opacityMul = 1) {
   fill.position.y = 0.004;
   group.add(edge);
   group.add(fill);
+  if (preview) orderPreview(group);
+  else orderRoad(group);
 }
 
 function applyPreviewOpacity(group, opacity) {
@@ -371,6 +377,8 @@ function makeJointDisk(point, preview = false) {
   fill.position.y = 0.001;
   g.add(fill);
   placeJointDisk(g, point.x, point.z);
+  if (preview) orderPreview(g);
+  else orderRoad(g);
   return g;
 }
 

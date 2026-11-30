@@ -28,6 +28,7 @@ import {
   resetBuildingMixRun,
   tokens,
 } from "./tokens.js";
+import { orderBg } from "./z-order.js";
 
 const canvas = document.getElementById("game");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -63,6 +64,7 @@ const ground = new THREE.Mesh(
   mapMat(tokens.ground)
 );
 ground.rotation.x = -Math.PI / 2;
+orderBg(ground);
 scene.add(ground);
 
 const roads = new RoadNetwork(scene);
