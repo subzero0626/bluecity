@@ -22,9 +22,9 @@ export const tokens = {
 
 /**
  * Orthogonal cell L ≈ house width. Diagonal = L * √2.
- * Play-tuned larger so ribbons/houses read like the ref scale.
+ * Play feedback: L ≈ 3× prior 1.45 so one cell isn't too short.
  */
-export const CELL_L = 1.45;
+export const CELL_L = 4.35;
 export const CELL_DIAG = CELL_L * Math.SQRT2;
 
 /** Wider ribbon so strokes don't look like thin short slabs. */
