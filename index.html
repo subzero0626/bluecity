@@ -16,12 +16,22 @@
           휠로 확대·축소, 우클릭으로 이동
         </p>
         <div id="deny-flash" class="deny-flash" aria-hidden="true"></div>
-        <button
-          type="button"
-          id="hud-menu"
-          class="hud-corner"
-          aria-label="메뉴"
-        ></button>
+        <div id="hud-corner-wrap" class="hud-corner-wrap">
+          <button
+            type="button"
+            id="hud-menu"
+            class="hud-corner"
+            aria-label="메뉴"
+            aria-expanded="false"
+            aria-controls="save-sheet"
+          ></button>
+          <div id="save-sheet" class="save-sheet" hidden>
+            <button type="button" id="save-btn" class="save-row">저장</button>
+            <button type="button" id="load-btn" class="save-row">불러오기</button>
+            <p id="save-status" class="save-status">저장된 도시 없음</p>
+          </div>
+        </div>
+        <p id="toast-fail" class="toast-fail" hidden></p>
       </div>
     </div>
     <script type="importmap">

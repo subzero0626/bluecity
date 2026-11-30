@@ -320,6 +320,17 @@ export class RoadNetwork {
     this._jointPops.length = 0;
   }
 
+  /** Full clear for load/replace — frees batch ribbons + joints. */
+  clearAll() {
+    this.clearPreview();
+    while (this.segments.length) {
+      const seg = this.segments[0];
+      this.detachSegment(seg);
+      disposeTree(seg.mesh);
+    }
+    this._pops.length = 0;
+  }
+
   pulseDenyPreview() {
     this.triggerSnapDeny();
   }
@@ -382,12 +393,17 @@ function clearGroup(group) {
   while (group.children.length) {
     const child = group.children[0];
     group.remove(child);
-    child.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
-        else o.material.dispose();
-      }
-    });
+    disposeTree(child);
   }
+}
+
+function disposeTree(root) {
+  if (!root) return;
+  root.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
+      else o.material.dispose();
+    }
+  });
 }

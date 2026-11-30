@@ -1,10 +1,11 @@
 import { fadeOpacity, setOpacity } from "./fade.js";
 import { motionMs } from "./motion.js";
-import { motion } from "./tokens.js";
+import { motion, UNDO_STACK_MAX } from "./tokens.js";
 
 /**
  * Stroke undo/redo — opacity fade only (design B tokens).
  * No toast/panel. Ctrl/Cmd+Z · Shift+Z/Y.
+ * --undo-stack-max: 50
  */
 export class StrokeHistory {
   constructor({ roads, cars, propsGroup, placer, onEmptyChange }) {
@@ -26,8 +27,18 @@ export class StrokeHistory {
       props: propObjects.slice(),
       cars: carRecords.slice(),
     });
+    while (this.undoStack.length > UNDO_STACK_MAX) {
+      this.undoStack.shift();
+    }
     this.redoStack.length = 0;
     this.onEmptyChange(false);
+  }
+
+  /** Full map replace (load) — drop undo/redo. */
+  clear() {
+    this.undoStack.length = 0;
+    this.redoStack.length = 0;
+    this.busy = false;
   }
 
   async undo() {
