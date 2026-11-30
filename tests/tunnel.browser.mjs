@@ -16,12 +16,14 @@ await page.evaluate(() => localStorage.clear());
 await page.reload({ waitUntil: "domcontentloaded" });
 await sleep(300);
 
-async function drag(y) {
-  await page.mouse.move(700, y);
+async function drag(index) {
+  const y = 260 + (index % 8) * 60;
+  const x = 700 + (index % 3) * 12;
+  await page.mouse.move(x, y);
   await page.mouse.down({ button: "left" });
-  await page.mouse.move(1100, y, { steps: 8 });
+  await page.mouse.move(x + 400, y, { steps: 8 });
   await page.mouse.up({ button: "left" });
-  await sleep(140);
+  await sleep(120);
 }
 
 async function offerLabels() {
@@ -44,8 +46,8 @@ async function clickOffer(label) {
   await sleep(100);
 }
 
-for (let i = 0; i < 9; i += 1) {
-  await drag(280 + i * 55);
+for (let i = 0; i < 21; i += 1) {
+  await drag(i);
   const labels = await offerLabels();
   if (labels.includes("터널")) {
     await clickOffer("터널");
