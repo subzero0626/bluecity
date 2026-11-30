@@ -1,5 +1,6 @@
 import { damp, dampAngle } from "./motion.js";
 import { makeCar } from "./shapes.js";
+import { alignGroupShadow } from "./shadow.js";
 import { budget, motion, tokens } from "./tokens.js";
 
 export class CarSystem {
@@ -101,6 +102,7 @@ export class CarSystem {
       car.mesh.position.x = car.dispX;
       car.mesh.position.z = car.dispZ;
       car.mesh.rotation.y = car.dispYaw;
+      alignGroupShadow(car.mesh, car.dispYaw);
 
       if (car.spawnT < motion.snapAttachMs / 1000) {
         car.spawnT += dt;

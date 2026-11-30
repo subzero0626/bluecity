@@ -12,6 +12,11 @@
   --color-tree: #6b8fb5;
   --color-ink: #1a2b3c;
   --color-shadow: rgba(26, 43, 60, 0.12);
+  --shadow-dir: 225deg;
+  --shadow-len: 0.08; /* × L */
+  --shadow-under-edge: true;
+  --shadow-locked: true;
+  --budget-shadow-layers: 1;
 
   --building-mix-base: 0.7;
   --building-mix-point-a: 0.18;
