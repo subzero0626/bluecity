@@ -1194,6 +1194,103 @@ function drawWalker(color, swing) {
   ctx.fill();
 }
 
+const WALKER_BODY = [
+  [0, -16],
+  [-8, -14],
+  [8, -14],
+  [-7, -4],
+  [7, -4],
+  [-6, 8],
+  [6, 8],
+];
+
+function screenRoadHit(point, road) {
+  const a = worldToScreen(road.start, camera);
+  const b = worldToScreen(road.end, camera);
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const len2 = abx * abx + aby * aby || 1;
+  const len = Math.sqrt(len2);
+  let t = ((point.x - a.x) * abx + (point.y - a.y) * aby) / len2;
+  t = Math.max(0, Math.min(1, t));
+  const closest = { x: a.x + abx * t, y: a.y + aby * t };
+  return {
+    dist: Math.hypot(point.x - closest.x, point.y - closest.y),
+    closest,
+    tangent: { x: abx / len, y: aby / len },
+  };
+}
+
+function walkerOnRoad(x, y) {
+  const limit = drawnRoadWidth() / 2 + 1.5;
+  for (const road of state.roads) {
+    for (const [dx, dy] of WALKER_BODY) {
+      if (screenRoadHit({ x: x + dx, y: y + dy }, road).dist < limit) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function walkerOnRoof(x, y, base, roofHalf) {
+  if (y - 8 > base.y + 4) {
+    return false;
+  }
+  return Math.abs(x - base.x) < roofHalf + 6 && y - 20 < base.y + 6;
+}
+
+function personStand(building, person) {
+  const base = worldToScreen(building.center, camera);
+  const roofHalf = building.w * 0.66 * camera.zoom;
+  const pace = Math.max(-48, Math.min(48, person.along * camera.zoom));
+  const groundY = base.y + 18;
+  if (state.roads.length === 0) {
+    return { x: base.x + roofHalf + 18 + pace, y: groundY };
+  }
+  let nearest = null;
+  for (const road of state.roads) {
+    const hit = screenRoadHit(base, road);
+    if (!nearest || hit.dist < nearest.dist) {
+      nearest = hit;
+    }
+  }
+  let nx = base.x - nearest.closest.x;
+  let ny = base.y - nearest.closest.y;
+  const nlen = Math.hypot(nx, ny);
+  if (nlen < 1) {
+    nx = -nearest.tangent.y;
+    ny = nearest.tangent.x;
+  } else {
+    nx /= nlen;
+    ny /= nlen;
+  }
+  const gap = drawnRoadWidth() / 2 + 26;
+  let x = nearest.closest.x + nx * gap + nearest.tangent.x * pace;
+  let y = nearest.closest.y + ny * gap + nearest.tangent.y * pace;
+  const push = (ox, oy, sx, sy) => {
+    let px = sx;
+    let py = sy;
+    for (let i = 0; i < 14; i += 1) {
+      if (!walkerOnRoad(px, py) && !walkerOnRoof(px, py, base, roofHalf)) {
+        return { x: px, y: py, ok: true };
+      }
+      px += ox * 8;
+      py += oy * 8;
+    }
+    return { x: px, y: py, ok: false };
+  };
+  let placed = push(nx, ny, x, y);
+  if (!placed.ok) {
+    placed = push(-nx, -ny, x, y);
+  }
+  if (!placed.ok || walkerOnRoad(placed.x, placed.y)) {
+    const side = nx < 0 ? -1 : 1;
+    placed = push(side, 0, base.x + side * (roofHalf + 28), groundY);
+  }
+  return placed;
+}
+
 function drawActors() {
   for (const car of life.cars) {
     const road = state.roads.find((item) => item.id === car.roadId);
@@ -1224,25 +1321,10 @@ function drawActors() {
     if (!building) {
       continue;
     }
-    const base = worldToScreen(building.center, camera);
-    let awayX = 1;
-    let nearest = Infinity;
-    for (const road of state.roads) {
-      const from = worldToScreen(road.start, camera);
-      const to = worldToScreen(road.end, camera);
-      const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
-      const gap = Math.hypot(mid.x - base.x, mid.y - base.y);
-      if (gap < nearest) {
-        nearest = gap;
-        awayX = base.x - mid.x;
-      }
-    }
-    const horiz = awayX < 0 ? -1 : 1;
-    const roofHalf = building.w * 0.66 * camera.zoom;
-    const pace = Math.max(0, Math.min(72, (person.along * camera.zoom + 40) * 0.9));
+    const stand = personStand(building, person);
     const swing = Math.sin(person.along * 1.4) * 4;
     ctx.save();
-    ctx.translate(base.x + horiz * (roofHalf + 18 + pace), base.y + 18);
+    ctx.translate(stand.x, stand.y);
     drawWalker(person.color, swing);
     ctx.restore();
   }
