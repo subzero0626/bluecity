@@ -91,6 +91,25 @@
   --pointer-capture-draw: true;
   --pointer-blur-clears-space: true;
 
+  /* World z-order — locked (Three renderOrder + DOM overlay) */
+  --z-world-locked: true;
+  --z-bg: 0;
+  --z-park: 1;
+  --z-water: 1;
+  --z-surface: 1;
+  --z-road: 2;
+  --z-house: 3;
+  --z-tree: 3;
+  --z-building: 3;
+  --z-car: 4;
+  --z-road-select: 5;
+  --z-preview: 6;
+  --z-overlay: 7;
+  --preview-above-world: true;
+  --preview-above-cars: true;
+  --preview-above-select: true;
+  --commit-replaces-preview: instant;
+
   color-scheme: light;
   font-family: "Segoe UI", "Noto Sans KR", sans-serif;
 }
@@ -121,6 +140,7 @@ body,
 #hud {
   position: absolute;
   inset: 0;
+  z-index: var(--z-overlay);
   pointer-events: none;
 }
 
@@ -209,6 +229,7 @@ body,
 .camera-hint {
   pointer-events: none;
   position: absolute;
+  z-index: var(--z-overlay);
   left: 50%;
   margin: 0;
   font-size: 0.95rem;
@@ -280,6 +301,7 @@ body,
 .deny-flash {
   pointer-events: none;
   position: absolute;
+  z-index: var(--z-overlay);
   inset: 0;
   background: var(--color-accent);
   opacity: 0;

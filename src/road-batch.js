@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mapMat } from "./materials.js";
 import { ROAD_WIDTH, tokens } from "./tokens.js";
+import { orderRoad } from "./z-order.js";
 
 const ROAD_Y = 0.03;
 const EDGE_PAD = 0.1;
@@ -33,6 +34,7 @@ export class RoadBatch {
     this._joints = makeInstanced(this.jointGeo, this.jointMat, jointCap);
     for (const m of [this._fills, this._edges, this._joints]) {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      orderRoad(m);
       parent.add(m);
     }
 

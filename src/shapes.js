@@ -11,6 +11,7 @@ import {
   pickBuildingColor,
   tokens,
 } from "./tokens.js";
+import { orderBuilding, orderCar, orderSurface } from "./z-order.js";
 
 const H = HOUSE_FOOTPRINT;
 
@@ -40,7 +41,7 @@ export function makeHouse() {
   group.userData.kind = "house";
   group.userData.buildingColor = face;
   group.userData.radius = Math.hypot(w, d) * 0.55;
-  return group;
+  return orderBuilding(group);
 }
 
 /**
@@ -73,7 +74,7 @@ export function makeTreeBox() {
   group.userData.kind = "tree";
   group.userData.treeKind = "box";
   group.userData.radius = crown * 0.75;
-  return group;
+  return orderBuilding(group);
 }
 
 /** Variant B: stick + triangular prism crown (same palette). */
@@ -98,7 +99,7 @@ export function makeTreePrism() {
   group.userData.kind = "tree";
   group.userData.treeKind = "prism";
   group.userData.radius = crown * 0.8;
-  return group;
+  return orderBuilding(group);
 }
 
 /** Flat park patch (1종) — no texture. */
@@ -110,7 +111,7 @@ export function makePark(size = H * 1.4) {
   mesh.position.y = 0.01;
   mesh.userData.kind = "park";
   mesh.userData.radius = size * 0.55;
-  return mesh;
+  return orderSurface(mesh);
 }
 
 /** Flat water patch (1종) — no texture. */
@@ -122,7 +123,7 @@ export function makeWater(size = H * 1.6) {
   mesh.position.y = 0.008;
   mesh.userData.kind = "water";
   mesh.userData.radius = size * 0.55;
-  return mesh;
+  return orderSurface(mesh);
 }
 
 /**
@@ -140,7 +141,7 @@ export function makeCar(color = tokens.car) {
   mesh.rotation.z = Math.PI / 2;
   mesh.position.y = radius + 0.05;
   mesh.userData.radius = radius;
-  return mesh;
+  return orderCar(mesh);
 }
 
 export function houseClearRadius() {
