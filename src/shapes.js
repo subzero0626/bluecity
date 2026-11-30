@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mapMat, propMat } from "./materials.js";
-import { HOUSE_FOOTPRINT, tokens } from "./tokens.js";
+import { HOUSE_FOOTPRINT, ROAD_WIDTH, tokens } from "./tokens.js";
+import { mapMat } from "./materials.js";
 
 const H = HOUSE_FOOTPRINT;
 
@@ -54,13 +55,19 @@ export function makeTree() {
   return group;
 }
 
-/** Tiny car vs road / house. */
+/**
+ * Mini Metro–style car: one tiny solid bar only (no windows/wheels).
+ * Sized vs road width, not house — reads as a color speck on the ribbon.
+ */
 export function makeCar(color = tokens.car) {
+  const len = ROAD_WIDTH * 0.42;
+  const wid = ROAD_WIDTH * 0.28;
+  const ht = ROAD_WIDTH * 0.16;
   const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(H * 0.28, H * 0.12, H * 0.18),
-    propMat(color)
+    new THREE.BoxGeometry(len, ht, wid),
+    mapMat(color)
   );
-  mesh.position.y = H * 0.08;
+  mesh.position.y = ht * 0.55 + 0.04;
   return mesh;
 }
 

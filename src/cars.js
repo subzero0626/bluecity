@@ -5,12 +5,13 @@ export class CarSystem {
   constructor(scene) {
     this.scene = scene;
     this.cars = [];
-    this._colors = [tokens.car, tokens.carWhite];
+    /** Solid token blues only — readable on pale road ribbon. */
+    this._colors = [tokens.car, tokens.building];
     this._spawnAcc = 0;
   }
 
   onRoadAdded(segment, network) {
-    if (network.segments.length === 1 || Math.random() < 0.55) {
+    if (network.segments.length === 1 || Math.random() < 0.5) {
       this.spawn(segment);
     }
   }
@@ -22,7 +23,7 @@ export class CarSystem {
     this.cars.push({
       mesh,
       segment,
-      t: Math.random() * 0.2,
+      t: Math.random() * 0.15,
       dir: 1,
     });
   }
@@ -32,8 +33,8 @@ export class CarSystem {
 
     this._spawnAcc += dt;
     if (
-      this._spawnAcc > 2.8 &&
-      this.cars.length < Math.min(8, network.segments.length * 2)
+      this._spawnAcc > 3.5 &&
+      this.cars.length < Math.min(6, network.segments.length + 1)
     ) {
       this._spawnAcc = 0;
       const seg = network.segments[(Math.random() * network.segments.length) | 0];
@@ -42,8 +43,9 @@ export class CarSystem {
 
     for (const car of this.cars) {
       const seg = car.segment;
-      const speed = motion.carSpeed / Math.max(0.01, seg.length);
-      car.t += dt * speed * car.dir;
+      // Constant world-speed along segment (slow crawl).
+      const speedT = motion.carSpeed / Math.max(0.01, seg.length);
+      car.t += dt * speedT * car.dir;
       if (car.t > 1) {
         car.t = 1;
         car.dir = -1;
@@ -67,14 +69,15 @@ export class CarSystem {
       const s = car.segment;
       const x = s.start.x + (s.end.x - s.start.x) * car.t;
       const z = s.start.z + (s.end.z - s.start.z) * car.t;
-      car.mesh.position.set(x, 0.08, z);
+      car.mesh.position.x = x;
+      car.mesh.position.z = z;
       car.mesh.rotation.y = -s.angle + (car.dir < 0 ? Math.PI : 0);
     }
   }
 }
 
 function pickConnected(network, current, at) {
-  const eps = 0.05;
+  const eps = 0.08;
   const candidates = [];
   for (const seg of network.segments) {
     if (seg === current) continue;

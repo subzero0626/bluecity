@@ -54,5 +54,6 @@ export const motion = {
     const u = Math.min(1, Math.max(0, t));
     return 1 - Math.pow(1 - u, 2.6);
   },
-  carSpeed: 1.55,
+  /** World units / sec along path — Mini Metro crawl, not race. */
+  carSpeed: 0.48,
 };
