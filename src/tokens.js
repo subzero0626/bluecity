@@ -18,7 +18,8 @@ export const tokens = {
   carWhite: 0xffffff,
   accent: 0x1e6fff,
   ink: 0x1a2b3c,
-  shadow: 0xe3e5e8,
+  /** --color-shadow rgb (opacity in shadow.opacity) */
+  shadow: 0x1a2b3c,
   /** --color-tree: blue-gray solid (stick + crown) */
   tree: 0x6b8fb5,
   water: 0xc5d9e8,
@@ -118,7 +119,8 @@ export const motion = {
   roadPreviewMs: 140,
   snapAttachMs: 200,
   buttonMs: 90,
-  buttonReleaseMs: 120,
+  /** --motion-button-release (chewy) */
+  buttonReleaseMs: 150,
   hudHoverMs: 100,
   hudSelectMs: 120,
   emptyHintInMs: 320,
@@ -144,6 +146,12 @@ export const motion = {
   placeHousePeak: 1.05,
   placeTreeFrom: 0.8,
   placeTreePeak: 1.04,
+  /** Save slot 1 (design B). */
+  saveMenuMs: 120,
+  saveFlashMs: 160,
+  loadFadeMs: 160,
+  toastFailHoldMs: 1800,
+  toastFailOutMs: 120,
   reduceCapMs: 80,
   reduceOffMs: 0,
   easeOut: (t) => {
@@ -162,6 +170,79 @@ export const focus = {
 export const deny = {
   feedback: "accent-pulse",
   color: null,
+};
+
+/**
+ * Perf budget (design-tokens.md «성능 예산»).
+ * Over soft caps → stop spawning that kind (don't add postfx).
+ */
+export const budget = {
+  carMax: 40,
+  houseSoft: 200,
+  treeSoft: 120,
+  shadowLayers: 1,
+  pointLights: 0,
+  particles: 0,
+  postfx: false,
+  targetFps: 60,
+};
+
+/**
+ * Soft shadows — design-tokens «그림자 · shadow vs edge».
+ * --shadow-dir 225deg · --shadow-len 0.08L · under-edge · layers 1 · locked.
+ */
+export const shadow = {
+  dirDeg: 225,
+  /** × CELL_L */
+  len: 0.08,
+  underEdge: true,
+  locked: true,
+  /** rgba(26, 43, 60, 0.12) */
+  color: 0x1a2b3c,
+  opacity: 0.12,
+  layers: 1,
+};
+
+/**
+ * Car visibility — design-tokens «차 스폰 가시성 vs 도로 대비».
+ * --car-outline off · min/max screen px · occluded-by-building hide-or-despawn.
+ */
+export const carVis = {
+  outline: false,
+  minScreenPx: 3,
+  maxScreenPx: 12,
+  /** hide-or-despawn → despawn when building fully occludes */
+  occludedByBuilding: "despawn",
+  contrastLocked: true,
+  onRoadContrast: "ok-default",
+  spawnLayer: "road-only",
+};
+
+/** Hint copy (design B) — one line at a time. */
+export const copy = {
+  emptyHint: "드래그해서 도로를 그어요",
+  cameraHint: "휠로 확대·축소, 우클릭으로 이동",
+};
+
+/** --undo-stack-max */
+export const UNDO_STACK_MAX = 50;
+
+/**
+ * Local save slot 1 — design-tokens «로컬 저장 슬롯 1».
+ * autosave off · export none · load-unsaved replace.
+ */
+export const saveSlot = {
+  slots: 1,
+  key: "bluecity.slot1",
+  rowH: 36,
+  copySave: "저장",
+  copyLoad: "불러오기",
+  copyEmpty: "저장된 도시 없음",
+  copySaveOk: "저장됨",
+  copyLoadOk: "불러옴",
+  copyOverwrite: "다시 누르면 덮어씀",
+  copySaveFail: "저장하지 못했어요",
+  copyLoadFail: "불러오지 못했어요",
 };
 
 /** Pick a building face color by mix weights. */

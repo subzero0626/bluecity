@@ -13,17 +13,27 @@ import {
   snapSegmentWithConnect,
 } from "./snap.js";
 import {
+  captureSnapshot,
+  loadSlot,
+  readSlotMeta,
+  writeSlot,
+} from "./save.js";
+import {
   CAMERA_FRUSTUM,
   CELL_L,
+  CONNECT_RADIUS,
   MAX_CELLS,
   PAN_CLAMP_EMPTY_HALF,
   PAN_CLAMP_KEEP_FRAC,
   ZOOM_MAX,
   ZOOM_MIN,
   ZOOM_WHEEL_STEP,
+  copy,
   motion,
+  saveSlot,
   tokens,
 } from "./tokens.js";
+import { fadeOpacity } from "./fade.js";
 
 const canvas = document.getElementById("game");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -68,10 +78,11 @@ scene.add(props);
 const placer = new PropPlacer(props, () => roads.segments);
 
 const emptyHint = document.getElementById("empty-hint");
+const cameraHint = document.getElementById("camera-hint");
 const denyFlash = document.getElementById("deny-flash");
-wireEmptyHint();
-wireHud();
-wireHistoryKeys();
+const CAMERA_HINT_KEY = "bluecity-camera-hint-seen";
+let cameraHintArmed = false;
+wireHints();
 
 const history = new StrokeHistory({
   roads,
@@ -79,10 +90,24 @@ const history = new StrokeHistory({
   propsGroup: props,
   placer,
   onEmptyChange: (empty) => {
-    if (empty) showEmptyHint();
-    else hideEmptyHint();
+    if (empty) {
+      hideCameraHint(true);
+      showEmptyHint();
+    } else {
+      hideEmptyHint();
+    }
   },
 });
+
+/** HUD tools: draw | select | erase (keys 1/2/3). */
+let activeTool = "draw";
+/** @type {{ kind: string, ref: object, label: string } | null} */
+let selection = null;
+
+wireTools();
+wireSaveMenu();
+wireHistoryKeys();
+applyToolCursor();
 
 // Backlog 12: start empty — no seed road so hint can show.
 showEmptyHint();
@@ -105,6 +130,12 @@ function applyFrustum() {
   camera.updateProjectionMatrix();
   // 2px nudge → world (ortho: worldPerPx = 2*frustum / height)
   roads.setPixelScale((2 * frustum) / Math.max(1, window.innerHeight));
+  cars.setViewContext({
+    frustum,
+    viewH: Math.max(1, window.innerHeight),
+    camera,
+    props,
+  });
 }
 
 function resize() {
@@ -122,6 +153,7 @@ canvas.addEventListener(
       ZOOM_MAX,
       Math.max(ZOOM_MIN, frustumTarget * (1 + e.deltaY * ZOOM_WHEEL_STEP))
     );
+    dismissCameraHint("wheel");
   },
   { passive: false }
 );
@@ -223,12 +255,24 @@ canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
 canvas.addEventListener("pointerdown", (e) => {
   if (pan.onPointerDown(e)) {
+    canvas.classList.add("cursor-pan");
     canvas.setPointerCapture(e.pointerId);
+    if (e.button === 2) dismissCameraHint("pan-right");
     return;
   }
   if (e.button !== 0) return;
   const p = worldFromEvent(e);
   if (!p) return;
+
+  if (activeTool === "select") {
+    handleSelectAt(p);
+    return;
+  }
+  if (activeTool === "erase") {
+    eraseAt(p);
+    return;
+  }
+
   const resolved = resolveStrokeStart(p, roads.segments);
   if (!resolved) {
     pulseDeny("attach");
@@ -254,6 +298,8 @@ canvas.addEventListener("pointermove", (e) => {
 canvas.addEventListener("pointerup", (e) => {
   if (pan.active) {
     pan.onPointerUp(e);
+    canvas.classList.remove("cursor-pan");
+    applyToolCursor();
     return;
   }
   if (!drawing) return;
@@ -272,6 +318,7 @@ canvas.addEventListener("pointerup", (e) => {
         // fillBesideSegment already gap-fills near this stroke.
         const placed = placer.fillBesideSegment(seg);
         history.pushStroke(seg, placed, newCars);
+        queueCameraHintAfterStroke();
       }
     }
   }
@@ -282,24 +329,33 @@ canvas.addEventListener("pointerup", (e) => {
 
 canvas.addEventListener("pointercancel", () => {
   pan.cancel();
+  canvas.classList.remove("cursor-pan");
+  applyToolCursor();
   drawing = false;
   start = null;
   lastSnapped = null;
   roads.clearPreview();
 });
 
-/** Design B: empty-map one-line hint (in/out/pulse tokens). */
-function wireEmptyHint() {
-  if (!emptyHint) return;
-  emptyHint.hidden = true;
-  emptyHint.classList.remove("is-in", "is-out");
+/** Design B: empty-map + first-run camera hints (queue max 1). */
+function wireHints() {
+  if (emptyHint) {
+    emptyHint.textContent = copy.emptyHint;
+    emptyHint.hidden = true;
+    emptyHint.classList.remove("is-in", "is-out");
+  }
+  if (cameraHint) {
+    cameraHint.textContent = copy.cameraHint;
+    cameraHint.hidden = true;
+    cameraHint.classList.remove("is-in", "is-out");
+  }
 }
 
 function showEmptyHint() {
   if (!emptyHint) return;
+  hideCameraHint(true);
   emptyHint.hidden = false;
   emptyHint.classList.remove("is-out");
-  // restart in animation
   void emptyHint.offsetWidth;
   emptyHint.classList.add("is-in");
 }
@@ -315,7 +371,55 @@ function hideEmptyHint() {
     emptyHint.removeEventListener("transitionend", done);
   };
   emptyHint.addEventListener("transitionend", done);
-  // Fallback if no transition fires
+  setTimeout(done, motion.emptyHintOutMs + 40);
+}
+
+function queueCameraHintAfterStroke() {
+  if (localStorage.getItem(CAMERA_HINT_KEY) === "1") return;
+  if (cameraHintArmed) return;
+  cameraHintArmed = true;
+  // after empty-hint out
+  setTimeout(() => {
+    if (roads.segments.length < 1) return;
+    if (localStorage.getItem(CAMERA_HINT_KEY) === "1") return;
+    showCameraHint();
+  }, motion.emptyHintOutMs + 60);
+}
+
+function showCameraHint() {
+  if (!cameraHint || !emptyHint?.hidden) return;
+  cameraHint.hidden = false;
+  cameraHint.classList.remove("is-out");
+  void cameraHint.offsetWidth;
+  cameraHint.classList.add("is-in");
+}
+
+function dismissCameraHint() {
+  if (!cameraHint || cameraHint.hidden) return;
+  hideCameraHint(false);
+  try {
+    localStorage.setItem(CAMERA_HINT_KEY, "1");
+  } catch {
+    /* ignore quota */
+  }
+}
+
+function hideCameraHint(immediate) {
+  if (!cameraHint) return;
+  if (immediate || cameraHint.hidden) {
+    cameraHint.hidden = true;
+    cameraHint.classList.remove("is-in", "is-out");
+    return;
+  }
+  if (cameraHint.classList.contains("is-out")) return;
+  cameraHint.classList.remove("is-in");
+  cameraHint.classList.add("is-out");
+  const done = () => {
+    cameraHint.hidden = true;
+    cameraHint.classList.remove("is-out");
+    cameraHint.removeEventListener("transitionend", done);
+  };
+  cameraHint.addEventListener("transitionend", done);
   setTimeout(done, motion.emptyHintOutMs + 40);
 }
 
@@ -342,19 +446,215 @@ function pulseDeny(kind = "general") {
   if (kind === "snap" || kind === "attach") roads.triggerSnapDeny();
 }
 
-/** Minimal HUD: corner menu — focus-ring tokens. */
-function wireHud() {
+/**
+ * Corner menu → inline save sheet (slot 1).
+ * S/L shortcuts · Esc closes menu first (toast > save-menu).
+ */
+function wireSaveMenu() {
   const btn = document.getElementById("hud-menu");
-  if (!btn) return;
+  const sheet = document.getElementById("save-sheet");
+  const saveBtn = document.getElementById("save-btn");
+  const loadBtn = document.getElementById("load-btn");
+  const statusEl = document.getElementById("save-status");
+  const toastEl = document.getElementById("toast-fail");
+  if (!btn || !sheet || !saveBtn || !loadBtn || !statusEl) return;
+
+  saveBtn.textContent = saveSlot.copySave;
+  loadBtn.textContent = saveSlot.copyLoad;
+
+  let menuOpen = false;
+  let overwriteArmed = false;
+  let flashTimer = 0;
+  let toastTimer = 0;
+  let busy = false;
+
+  function refreshStatus(text) {
+    const meta = readSlotMeta();
+    if (text) {
+      statusEl.textContent = text;
+      return;
+    }
+    if (meta.empty) {
+      statusEl.textContent = saveSlot.copyEmpty;
+      overwriteArmed = false;
+    } else {
+      statusEl.textContent = saveSlot.copySaveOk;
+    }
+  }
+
+  function flashStatus(copy) {
+    statusEl.textContent = copy;
+    statusEl.classList.remove("is-flash");
+    void statusEl.offsetWidth;
+    statusEl.classList.add("is-flash");
+    window.clearTimeout(flashTimer);
+    flashTimer = window.setTimeout(() => {
+      statusEl.classList.remove("is-flash");
+    }, motionMs(motion.saveFlashMs) + 20);
+  }
+
+  function showFailToast(copy) {
+    if (!toastEl) {
+      statusEl.textContent = copy;
+      pulseDeny("general");
+      return;
+    }
+    toastEl.hidden = false;
+    toastEl.textContent = copy;
+    toastEl.classList.remove("is-show", "is-ink");
+    void toastEl.offsetWidth;
+    toastEl.classList.add("is-show");
+    pulseDeny("general");
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      toastEl.classList.add("is-ink");
+    }, motionMs(motion.saveFlashMs));
+    toastTimer = window.setTimeout(() => {
+      toastEl.classList.remove("is-show", "is-ink");
+      toastEl.hidden = true;
+    }, motionMs(motion.toastFailHoldMs));
+  }
+
+  function openMenu() {
+    menuOpen = true;
+    sheet.hidden = false;
+    void sheet.offsetWidth;
+    sheet.classList.add("is-open");
+    btn.classList.add("is-selected");
+    btn.setAttribute("aria-expanded", "true");
+    refreshStatus();
+  }
+
+  function closeMenu() {
+    if (!menuOpen) return false;
+    menuOpen = false;
+    sheet.classList.remove("is-open");
+    btn.classList.remove("is-selected");
+    btn.setAttribute("aria-expanded", "false");
+    const done = () => {
+      if (!menuOpen) sheet.hidden = true;
+      sheet.removeEventListener("transitionend", done);
+    };
+    sheet.addEventListener("transitionend", done);
+    window.setTimeout(done, motionMs(motion.saveMenuMs) + 40);
+    overwriteArmed = false;
+    return true;
+  }
+
+  function doSave() {
+    if (busy) return;
+    const meta = readSlotMeta();
+    if (!meta.empty && !overwriteArmed) {
+      overwriteArmed = true;
+      refreshStatus(saveSlot.copyOverwrite);
+      return;
+    }
+    try {
+      writeSlot(captureSnapshot(roads, props));
+      overwriteArmed = false;
+      flashStatus(saveSlot.copySaveOk);
+    } catch {
+      showFailToast(saveSlot.copySaveFail);
+    }
+  }
+
+  async function doLoad() {
+    if (busy) return;
+    const meta = readSlotMeta();
+    if (meta.empty) {
+      pulseDeny("general");
+      refreshStatus(saveSlot.copyEmpty);
+      return;
+    }
+    busy = true;
+    try {
+      const result = await loadSlot({
+        roads,
+        cars,
+        propsGroup: props,
+        placer,
+        history,
+        onEmptyChange: (empty) => {
+          if (empty) showEmptyHint();
+          else hideEmptyHint();
+        },
+      });
+      if (result.fail) showFailToast(saveSlot.copyLoadFail);
+      else if (result.empty) {
+        pulseDeny("general");
+        refreshStatus(saveSlot.copyEmpty);
+      } else flashStatus(saveSlot.copyLoadOk);
+    } catch {
+      showFailToast(saveSlot.copyLoadFail);
+    }
+    busy = false;
+  }
+
   btn.addEventListener("click", () => {
-    btn.classList.toggle("is-selected");
+    if (menuOpen) closeMenu();
+    else openMenu();
+  });
+  saveBtn.addEventListener("click", doSave);
+  loadBtn.addEventListener("click", doLoad);
+  refreshStatus();
+
+  window.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    const key = e.key.toLowerCase();
+    if (key === "escape") {
+      // --esc-order-with-toast: toast > save-menu > selection > tool
+      if (toastEl && !toastEl.hidden) {
+        toastEl.classList.remove("is-show", "is-ink");
+        toastEl.hidden = true;
+        e.preventDefault();
+        return;
+      }
+      if (closeMenu()) {
+        e.preventDefault();
+        return;
+      }
+      if (clearSelection()) {
+        e.preventDefault();
+        return;
+      }
+      if (activeTool !== "select") {
+        setTool("select");
+        e.preventDefault();
+      }
+      return;
+    }
+    if (key === "s" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      if (!menuOpen) openMenu();
+      doSave();
+    } else if (key === "l" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      if (!menuOpen) openMenu();
+      doLoad();
+    }
   });
 }
 
 function wireHistoryKeys() {
   window.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
     const key = e.key.toLowerCase();
     const mod = e.metaKey || e.ctrlKey;
+    if (key === "1" && !mod) {
+      e.preventDefault();
+      setTool("draw");
+      return;
+    }
+    if (key === "2" && !mod) {
+      e.preventDefault();
+      setTool("select");
+      return;
+    }
+    if (key === "3" && !mod) {
+      e.preventDefault();
+      setTool("erase");
+      return;
+    }
     // Design tokens: Z / Shift+Z (also Ctrl/Cmd+Z)
     if (key === "z" && !e.shiftKey && (mod || !e.altKey)) {
       if (!mod && e.target && /input|textarea/i.test(e.target.tagName)) return;
@@ -365,6 +665,171 @@ function wireHistoryKeys() {
       history.redo();
     }
   });
+}
+
+/** Bottom tools + color-only selected (no underline bar). */
+function wireTools() {
+  const nav = document.getElementById("hud-tools");
+  if (!nav) return;
+  nav.querySelectorAll(".hud-tool").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tool = btn.getAttribute("data-tool");
+      if (tool) setTool(tool);
+    });
+  });
+}
+
+function setTool(tool) {
+  if (tool !== "draw" && tool !== "select" && tool !== "erase") return;
+  if (activeTool === tool) return;
+  activeTool = tool;
+  drawing = false;
+  roads.clearPreview();
+  clearSelection();
+  const nav = document.getElementById("hud-tools");
+  if (nav) {
+    nav.querySelectorAll(".hud-tool").forEach((btn) => {
+      const on = btn.getAttribute("data-tool") === tool;
+      btn.classList.toggle("is-selected", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  applyToolCursor();
+}
+
+function applyToolCursor() {
+  canvas.classList.remove("cursor-draw", "cursor-select", "cursor-erase", "cursor-pan");
+  canvas.classList.add(
+    activeTool === "erase"
+      ? "cursor-erase"
+      : activeTool === "select"
+        ? "cursor-select"
+        : "cursor-draw"
+  );
+}
+
+function clearSelection() {
+  if (!selection) return false;
+  if (selection.kind === "prop" && selection.ref?.userData) {
+    selection.ref.userData.selected = false;
+    // restore scale if we bumped for outline read
+    if (selection.ref.userData._selScale) {
+      selection.ref.scale.setScalar(selection.ref.userData._selScale);
+      delete selection.ref.userData._selScale;
+    }
+  }
+  selection = null;
+  const label = document.getElementById("select-label");
+  if (label) {
+    label.hidden = true;
+    label.textContent = "";
+  }
+  return true;
+}
+
+function handleSelectAt(p) {
+  clearSelection();
+  // Prefer props over roads.
+  let best = null;
+  let bestD = CONNECT_RADIUS;
+  for (const obj of props.children) {
+    const d = Math.hypot(obj.position.x - p.x, obj.position.z - p.z);
+    const r = (obj.userData?.radius || CELL_L * 0.3) + 0.2;
+    if (d < r && d < bestD) {
+      best = { kind: "prop", ref: obj, label: labelForProp(obj) };
+      bestD = d;
+    }
+  }
+  if (!best) {
+    for (const seg of roads.segments) {
+      const d = distPointToSeg(p, seg);
+      if (d < ROAD_HIT && d < bestD) {
+        best = { kind: "road", ref: seg, label: "도로" };
+        bestD = d;
+      }
+    }
+  }
+  if (!best) {
+    pulseDeny("general");
+    return;
+  }
+  selection = best;
+  if (best.kind === "prop") {
+    best.ref.userData.selected = true;
+    best.ref.userData._selScale = best.ref.scale.x;
+    best.ref.scale.setScalar((best.ref.userData._selScale || 1) * 1.06);
+  }
+  const label = document.getElementById("select-label");
+  if (label) {
+    label.textContent = best.label;
+    label.hidden = false;
+  }
+}
+
+function labelForProp(obj) {
+  const k = obj.userData?.kind;
+  if (k === "house") return "집";
+  if (k === "tree") return "나무";
+  if (k === "park") return "공원";
+  if (k === "water") return "물";
+  return "선택됨";
+}
+
+const ROAD_HIT = CONNECT_RADIUS;
+
+async function eraseAt(p) {
+  clearSelection();
+  let best = null;
+  let bestD = ROAD_HIT;
+  for (const seg of roads.segments) {
+    const d = distPointToSeg(p, seg);
+    if (d < bestD) {
+      best = seg;
+      bestD = d;
+    }
+  }
+  if (!best) {
+    // props
+    let prop = null;
+    let pd = CONNECT_RADIUS;
+    for (const obj of props.children) {
+      const d = Math.hypot(obj.position.x - p.x, obj.position.z - p.z);
+      const r = (obj.userData?.radius || CELL_L * 0.3) + 0.15;
+      if (d < r && d < pd) {
+        prop = obj;
+        pd = d;
+      }
+    }
+    if (!prop) {
+      pulseDeny("general");
+      return;
+    }
+    await fadeOpacity([prop], 1, 0, motionMs(motion.undoFadeMs));
+    props.remove(prop);
+    placer.release(prop);
+    return;
+  }
+
+  const doomedCars = cars.cars.filter((c) => c.segment === best);
+  if (typeof roads.ensureFadeMesh === "function") roads.ensureFadeMesh(best);
+  const roots = [best.mesh, ...doomedCars.map((c) => c.mesh)].filter(Boolean);
+  await fadeOpacity(roots, 1, 0, motionMs(motion.undoFadeMs));
+  for (const c of doomedCars) cars.detachCar(c);
+  roads.detachSegment(best);
+  if (roads.segments.length === 0) showEmptyHint();
+}
+
+function distPointToSeg(p, seg) {
+  const ax = seg.start.x;
+  const az = seg.start.z;
+  const bx = seg.end.x;
+  const bz = seg.end.z;
+  const abx = bx - ax;
+  const abz = bz - az;
+  const len2 = abx * abx + abz * abz || 1e-8;
+  let t = ((p.x - ax) * abx + (p.z - az) * abz) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (ax + abx * t), p.z - (az + abz * t));
 }
 
 let prev = performance.now();

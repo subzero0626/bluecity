@@ -12,6 +12,16 @@
   --color-tree: #6b8fb5;
   --color-ink: #1a2b3c;
   --color-shadow: rgba(26, 43, 60, 0.12);
+  --shadow-dir: 225deg;
+  --shadow-len: 0.08; /* × L */
+  --shadow-under-edge: true;
+  --shadow-locked: true;
+  --budget-shadow-layers: 1;
+  --car-outline: off;
+  --car-min-screen-px: 3;
+  --car-max-screen-px: 12;
+  --car-occluded-by-building: hide-or-despawn;
+  --car-shadow: follow-world;
 
   --building-mix-base: 0.7;
   --building-mix-point-a: 0.18;
@@ -30,13 +40,24 @@
   --motion-road-preview: 140ms;
   --motion-snap-attach: 200ms;
   --motion-button: 90ms;
-  --motion-button-release: 120ms;
+  --motion-button-release: 150ms;
   --motion-hud-hover: 100ms;
   --motion-hud-select: 120ms;
+  --motion-ease-chewy: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --hud-selected-style: color-only;
+  --hud-selected-bar: off;
+  --select-outline: 1px;
+  --cursor-draw: crosshair;
+  --cursor-select: default;
+  --cursor-erase: not-allowed;
+  --cursor-hud: pointer;
+  --cursor-pan: grab;
   --motion-empty-hint-in: 320ms;
   --motion-empty-hint-pulse: 900ms;
   --motion-empty-hint-pulse-period: 1800ms;
   --motion-empty-hint-out: 180ms;
+  --motion-camera-hint-in: 320ms;
+  --motion-camera-hint-out: 180ms;
   --motion-undo-fade: 160ms;
   --motion-redo-fade: 160ms;
   --motion-deny-pulse: 180ms;
@@ -45,6 +66,17 @@
   --motion-snap-deny-nudge: 2px;
   --motion-reduce-cap: 80ms;
   --motion-reduce-off: 0ms;
+  --copy-empty-hint: "드래그해서 도로를 그어요";
+  --copy-camera-hint: "휠로 확대·축소, 우클릭으로 이동";
+  --budget-car-max: 40;
+  --budget-house-soft: 200;
+  --budget-tree-soft: 120;
+  --motion-save-menu: 120ms;
+  --motion-save-flash: 160ms;
+  --motion-load-fade: 160ms;
+  --motion-toast-fail-hold: 1800ms;
+  --motion-toast-fail-out: 120ms;
+  --save-row-h: 36px;
 
   --focus-ring-width: 1px;
   --focus-ring-color: var(--color-accent);
@@ -100,12 +132,23 @@ body,
   opacity: 0.9;
 }
 
-/* Design B: corner circular button — hover 100 / press 90 / select 120 */
-.hud-corner {
-  pointer-events: auto;
+/* Design B: corner menu + save sheet (inline-2, no modal) */
+.hud-corner-wrap {
+  pointer-events: none;
   position: absolute;
   top: 1rem;
   right: 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.hud-corner {
+  pointer-events: auto;
+  position: relative;
+  top: auto;
+  right: auto;
   width: var(--hud-hit);
   height: var(--hud-hit);
   border-radius: 50%;
@@ -116,8 +159,9 @@ body,
   display: grid;
   place-items: center;
   transform: scale(1);
+  cursor: var(--cursor-hud);
   transition:
-    transform var(--motion-hud-hover) var(--motion-ease),
+    transform var(--motion-button-release) var(--motion-ease-chewy),
     background-color var(--motion-hud-hover) var(--motion-ease),
     border-color var(--motion-hud-select) var(--motion-ease),
     color var(--motion-hud-select) var(--motion-ease);
@@ -141,7 +185,10 @@ body,
   background: var(--color-road);
   color: var(--color-accent);
   transform: scale(0.94);
-  transition-duration: var(--motion-button);
+  transition:
+    transform var(--motion-button) cubic-bezier(0.4, 0, 1, 1),
+    background-color var(--motion-button) var(--motion-ease),
+    color var(--motion-button) var(--motion-ease);
 }
 
 .hud-corner.is-selected {
@@ -161,37 +208,289 @@ body,
   outline-offset: var(--focus-ring-offset);
 }
 
-/* Backlog 12: empty-map one-line hint */
-.empty-hint {
+.save-sheet {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 9.5rem;
+  opacity: 0;
+  transition: opacity var(--motion-save-menu) var(--motion-ease);
+}
+
+.save-sheet.is-open {
+  opacity: 1;
+}
+
+.save-row {
+  height: var(--save-row-h);
+  padding: 0 0.6rem;
+  border: none;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: right;
+  cursor: pointer;
+}
+
+.save-row:hover {
+  color: var(--color-accent);
+}
+
+.save-row:focus {
+  outline: none;
+}
+
+.save-row:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.save-status {
+  margin: 0.15rem 0.6rem 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-align: right;
+  color: var(--color-ink);
+  opacity: 0.55;
+  transition: color var(--motion-save-flash) var(--motion-ease);
+}
+
+.save-status.is-flash {
+  color: var(--color-accent);
+  opacity: 1;
+}
+
+.toast-fail {
   pointer-events: none;
   position: absolute;
   left: 50%;
-  top: 46%;
-  transform: translate(-50%, 6px);
+  bottom: 1.75rem;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--color-ink);
+  opacity: 0;
+  transition: opacity var(--motion-toast-fail-out) var(--motion-ease);
+}
+
+.toast-fail.is-show {
+  opacity: 1;
+  color: var(--color-accent);
+  transition: opacity var(--motion-save-flash) var(--motion-ease),
+    color var(--motion-save-flash) var(--motion-ease);
+}
+
+.toast-fail.is-ink {
+  color: var(--color-ink);
+}
+
+/* Bottom tools — max 3 · color-only selected · no underline bar */
+.hud-tools {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  display: flex;
+  gap: var(--hud-gap);
+  align-items: center;
+}
+
+.hud-tool {
+  width: var(--hud-hit);
+  height: var(--hud-hit);
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-ink);
+  opacity: 0.55;
+  cursor: var(--cursor-hud);
+  display: grid;
+  place-items: center;
+  transform: scale(1);
+  transition:
+    transform var(--motion-button-release) var(--motion-ease-chewy),
+    background-color var(--motion-hud-hover) var(--motion-ease),
+    color var(--motion-hud-select) var(--motion-ease),
+    opacity var(--motion-hud-select) var(--motion-ease);
+}
+
+.hud-tool:hover {
+  background: var(--color-road);
+  color: var(--color-ink);
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+.hud-tool:active {
+  background: var(--color-road);
+  color: var(--color-accent);
+  opacity: 1;
+  transform: scale(0.92);
+  transition:
+    transform var(--motion-button) cubic-bezier(0.4, 0, 1, 1),
+    background-color var(--motion-button) var(--motion-ease),
+    color var(--motion-button) var(--motion-ease);
+}
+
+/* --hud-selected-style: color-only · --hud-selected-bar: off */
+.hud-tool.is-selected {
+  background: var(--color-bg);
+  color: var(--color-accent);
+  opacity: 1;
+  transform: scale(1);
+  box-shadow: none;
+}
+
+.hud-tool:focus {
+  outline: none;
+}
+
+.hud-tool:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.hud-tool-icon {
+  width: var(--hud-icon);
+  height: var(--hud-icon);
+  display: block;
+  position: relative;
+}
+
+.hud-tool-icon--draw::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 50%;
+  height: 3px;
+  margin-top: -1.5px;
+  background: currentColor;
+  border-radius: 1px;
+  transform: rotate(-28deg);
+}
+
+.hud-tool-icon--select::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: var(--select-outline) solid currentColor;
+  border-radius: 2px;
+}
+
+.hud-tool-icon--erase::before,
+.hud-tool-icon--erase::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: currentColor;
+}
+
+.hud-tool-icon--erase::before {
+  transform: rotate(45deg);
+}
+
+.hud-tool-icon--erase::after {
+  transform: rotate(-45deg);
+}
+
+.select-label {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  bottom: calc(1.25rem + var(--hud-hit) + 12px);
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--color-ink);
+  opacity: 0.85;
+  transition: opacity var(--motion-hud-select) var(--motion-ease);
+}
+
+#game.cursor-draw {
+  cursor: var(--cursor-draw);
+}
+
+#game.cursor-select {
+  cursor: var(--cursor-select);
+}
+
+#game.cursor-erase {
+  cursor: var(--cursor-erase);
+}
+
+#game.cursor-pan {
+  cursor: grabbing;
+}
+
+/* Backlog 12: empty-map one-line hint */
+.empty-hint,
+.camera-hint {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
   margin: 0;
   font-size: 0.95rem;
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--color-ink);
   opacity: 0;
+  transform: translate(-50%, 6px);
   transition:
     opacity var(--motion-empty-hint-out) var(--motion-ease),
     transform var(--motion-empty-hint-out) var(--motion-ease);
 }
 
-.empty-hint.is-in {
-  opacity: 1;
+.empty-hint {
+  top: 46%;
+}
+
+.camera-hint {
+  top: auto;
+  bottom: 1.75rem;
+  color: var(--color-ink);
+  opacity: 0;
+}
+
+.empty-hint.is-in,
+.camera-hint.is-in {
+  opacity: 0.85;
   transform: translate(-50%, 0);
   transition-duration: var(--motion-empty-hint-in);
+}
+
+.empty-hint.is-in {
   animation: empty-hint-pulse var(--motion-empty-hint-pulse-period)
     var(--motion-ease) infinite;
 }
 
-.empty-hint.is-out {
+.camera-hint.is-in {
+  /* pulse off — design B */
+  animation: none;
+  opacity: 0.7;
+  transition-duration: var(--motion-camera-hint-in);
+}
+
+.empty-hint.is-out,
+.camera-hint.is-out {
   opacity: 0;
   transform: translate(-50%, 0);
   animation: none;
   transition-duration: var(--motion-empty-hint-out);
+}
+
+.camera-hint.is-out {
+  transition-duration: var(--motion-camera-hint-out);
 }
 
 @keyframes empty-hint-pulse {
@@ -247,25 +546,37 @@ body,
     --motion-button-release: var(--motion-reduce-cap);
     --motion-hud-hover: var(--motion-reduce-cap);
     --motion-hud-select: var(--motion-reduce-cap);
+    --motion-ease-chewy: var(--motion-ease);
     --motion-empty-hint-in: var(--motion-reduce-cap);
     --motion-empty-hint-pulse: var(--motion-reduce-off);
     --motion-empty-hint-pulse-period: var(--motion-reduce-off);
     --motion-empty-hint-out: var(--motion-reduce-off);
+    --motion-camera-hint-in: var(--motion-reduce-cap);
+    --motion-camera-hint-out: var(--motion-reduce-off);
     --motion-undo-fade: var(--motion-reduce-cap);
     --motion-redo-fade: var(--motion-reduce-cap);
+    --motion-save-menu: var(--motion-reduce-cap);
+    --motion-save-flash: var(--motion-reduce-cap);
+    --motion-load-fade: var(--motion-reduce-cap);
+    --motion-toast-fail-hold: var(--motion-reduce-cap);
+    --motion-toast-fail-out: var(--motion-reduce-off);
   }
 
-  .empty-hint.is-in {
+  .empty-hint.is-in,
+  .camera-hint.is-in {
     animation: none;
     transform: translate(-50%, 0);
   }
 
-  .empty-hint.is-out {
+  .empty-hint.is-out,
+  .camera-hint.is-out {
     transition-duration: 0ms;
   }
 
   .hud-corner:hover,
-  .hud-corner:active {
+  .hud-corner:active,
+  .hud-tool:hover,
+  .hud-tool:active {
     transform: scale(1);
   }
 

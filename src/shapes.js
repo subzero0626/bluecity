@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mapMat, propMat } from "./materials.js";
+import { makePropShadow } from "./shadow.js";
 import {
   CELL_L,
   HOUSE_FOOTPRINT,
@@ -9,6 +10,7 @@ import {
   SIZE_TREE_CROWN,
   SIZE_TREE_HEIGHT,
   pickBuildingColor,
+  shadow as shadowTok,
   tokens,
 } from "./tokens.js";
 
@@ -22,6 +24,9 @@ export function makeHouse() {
   // --size-house-height 0.35L
   const h = CELL_L * 0.35;
   const mat = propMat(pickBuildingColor());
+  const radius = Math.hypot(w, d) * 0.55;
+
+  if (shadowTok.underEdge) group.add(makePropShadow(radius));
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   body.position.y = h / 2;
@@ -33,7 +38,7 @@ export function makeHouse() {
   group.add(roof);
 
   group.userData.kind = "house";
-  group.userData.radius = Math.hypot(w, d) * 0.55;
+  group.userData.radius = radius;
   return group;
 }
 
@@ -53,6 +58,8 @@ export function makeTreeBox() {
   const crown = SIZE_TREE_CROWN;
   const trunkH = Math.max(0.08, SIZE_TREE_HEIGHT - crown * 0.85);
   const trunkW = crown * 0.28;
+  const radius = crown * 0.75;
+  if (shadowTok.underEdge) group.add(makePropShadow(radius));
   const trunk = new THREE.Mesh(
     new THREE.BoxGeometry(trunkW, trunkH, trunkW),
     mat
@@ -66,7 +73,7 @@ export function makeTreeBox() {
 
   group.userData.kind = "tree";
   group.userData.treeKind = "box";
-  group.userData.radius = crown * 0.75;
+  group.userData.radius = radius;
   return group;
 }
 
@@ -77,6 +84,8 @@ export function makeTreePrism() {
   const crown = SIZE_TREE_CROWN;
   const trunkH = Math.max(0.08, SIZE_TREE_HEIGHT - crown * 0.9);
   const trunkW = crown * 0.26;
+  const radius = crown * 0.8;
+  if (shadowTok.underEdge) group.add(makePropShadow(radius));
   const trunk = new THREE.Mesh(
     new THREE.BoxGeometry(trunkW, trunkH, trunkW),
     mat
@@ -91,7 +100,7 @@ export function makeTreePrism() {
 
   group.userData.kind = "tree";
   group.userData.treeKind = "prism";
-  group.userData.radius = crown * 0.8;
+  group.userData.radius = radius;
   return group;
 }
 
@@ -103,6 +112,7 @@ export function makePark(size = H * 1.4) {
   );
   mesh.position.y = 0.01;
   mesh.userData.kind = "park";
+  mesh.userData.size = size;
   mesh.userData.radius = size * 0.55;
   return mesh;
 }
@@ -115,26 +125,34 @@ export function makeWater(size = H * 1.6) {
   );
   mesh.position.y = 0.008;
   mesh.userData.kind = "water";
+  mesh.userData.size = size;
   mesh.userData.radius = size * 0.55;
   return mesh;
 }
 
 /**
  * Mini Metro scale: tiny solid bar — --size-car 0.12L, ≤ 0.22 × road width.
+ * --car-outline: off (solid fill only). Returns Group for soft shadow + yaw.
  */
 export function makeCar(color = tokens.car) {
   const maxByRoad = ROAD_WIDTH * SIZE_CAR_VS_ROAD;
   const size = Math.min(SIZE_CAR, maxByRoad);
   const radius = size * 0.28;
   const cyl = Math.max(0.01, size - 2 * radius);
+  const group = new THREE.Group();
+  if (shadowTok.underEdge) group.add(makePropShadow(radius * 1.6));
   const mesh = new THREE.Mesh(
     new THREE.CapsuleGeometry(radius, cyl, 3, 6),
     mapMat(color)
   );
   mesh.rotation.z = Math.PI / 2;
   mesh.position.y = radius + 0.05;
-  mesh.userData.radius = radius;
-  return mesh;
+  // No EdgesGeometry / outline — --car-outline: off
+  group.add(mesh);
+  group.userData.radius = radius;
+  group.userData.worldSize = size;
+  group.userData.kind = "car";
+  return group;
 }
 
 export function houseClearRadius() {

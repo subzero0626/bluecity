@@ -6,10 +6,12 @@ import {
   houseClearRadius,
 } from "./shapes.js";
 import { motionMs, placeScale } from "./motion.js";
+import { alignGroupShadow } from "./shadow.js";
 import {
   CELL_L,
   HOUSE_FOOTPRINT,
   ROAD_WIDTH,
+  budget,
   density,
   motion,
 } from "./tokens.js";
@@ -31,8 +33,16 @@ export class PropPlacer {
   /** After a stroke: densify that segment, then fill gaps + soft surfaces. */
   fillBesideSegment(seg) {
     const cells = Math.max(1, seg.cells || 1);
-    const houseTarget = Math.max(1, Math.round(cells * density.housePerEmpty * 3));
-    const treeTarget = Math.max(1, Math.round(cells * density.treePerEmpty * 3));
+    const houseLeft = Math.max(0, budget.houseSoft - this._countOccupied("house"));
+    const treeLeft = Math.max(0, budget.treeSoft - this._countOccupied("tree"));
+    const houseTarget = Math.min(
+      houseLeft,
+      Math.max(houseLeft ? 1 : 0, Math.round(cells * density.housePerEmpty * 3))
+    );
+    const treeTarget = Math.min(
+      treeLeft,
+      Math.max(treeLeft ? 1 : 0, Math.round(cells * density.treePerEmpty * 3))
+    );
     const placed = [];
     const rNeed = houseClearRadius();
 
@@ -64,6 +74,12 @@ export class PropPlacer {
       }
     }
     return placed;
+  }
+
+  _countOccupied(kind) {
+    let n = 0;
+    for (const o of this.occupied) if (o.kind === kind) n++;
+    return n;
   }
 
   release(obj) {
@@ -184,6 +200,10 @@ export class PropPlacer {
   }
 
   _tryPlace(x, z, yaw, kind, rNeed, opts = {}) {
+    if (kind === "house" && this._countOccupied("house") >= budget.houseSoft)
+      return null;
+    if (kind === "tree" && this._countOccupied("tree") >= budget.treeSoft)
+      return null;
     const factory =
       kind === "tree"
         ? makeTree
@@ -205,6 +225,7 @@ export class PropPlacer {
     obj.position.set(x, obj.position.y || 0, z);
     if (kind === "house" || kind === "tree") obj.rotation.y = yaw;
     else obj.rotation.y = yaw + (Math.random() - 0.5) * 0.35;
+    if (kind === "house" || kind === "tree") alignGroupShadow(obj, obj.rotation.y);
     this.group.add(obj);
     this.occupied.push({ x, z, r, kind });
     this._placeIn(obj, kind);

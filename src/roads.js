@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { mapMat } from "./materials.js";
 import { damp, dampAngle, motionMs, prefersReducedMotion } from "./motion.js";
+import { RoadBatch } from "./road-batch.js";
+import { alignShadow, makeRoadShadow } from "./shadow.js";
 import { midpoint } from "./snap.js";
-import { motion, ROAD_WIDTH, tokens } from "./tokens.js";
+import { budget, motion, ROAD_WIDTH, shadow as shadowTok, tokens } from "./tokens.js";
 
 const ROAD_Y = 0.03;
 const EDGE_PAD = 0.1;
@@ -11,7 +13,8 @@ const EDGE_HALF = HALF + EDGE_PAD / 2;
 
 /**
  * Rect segments + deduped round joints.
- * Preview / snap-attach use token ease-out damp (no bounce).
+ * Settled ribbons live in InstancedMesh batches (backlog 13).
+ * Preview stays separate; undo demotes a ribbon back to a fadeable mesh.
  */
 export class RoadNetwork {
   constructor(scene) {
@@ -34,6 +37,12 @@ export class RoadNetwork {
     this.group.add(this.joints);
     this._jointByKey = new Map();
 
+    // Soft caps from design-tokens perf budget (grow on demand).
+    this.batch = new RoadBatch(this.group, {
+      ribbonCap: Math.max(64, Math.ceil(budget.houseSoft * 0.5)),
+      jointCap: Math.max(80, Math.ceil(budget.houseSoft * 0.6)),
+    });
+
     this._pops = [];
     this._jointPops = [];
     this._previewTarget = null;
@@ -47,7 +56,6 @@ export class RoadNetwork {
       bx: 0,
       bz: 0,
     };
-    /** Snap-deny: accent opacity mul + optional 2px nudge (no chewy). */
     this._denyMul = 1;
     this._denyNudge = 0;
     this._denyNudgeDir = 1;
@@ -57,7 +65,6 @@ export class RoadNetwork {
     this._pxToWorld = 0.04;
   }
 
-  /** Call when canvas size / frustum changes — maps 2px nudge to world. */
   setPixelScale(pxToWorld) {
     this._pxToWorld = Math.max(0.01, pxToWorld);
   }
@@ -103,12 +110,15 @@ export class RoadNetwork {
   commit(start, snapped) {
     if (!snapped || snapped.cells < 1) return null;
 
-    const mesh = new THREE.Group();
-    rebuildRectRibbon(mesh, snapped.length, false);
     const mid = midpoint(start, snapped.end);
+    const angleY = -snapped.angle;
+    const ids = this.batch.allocRibbon(snapped.length, mid.x, mid.z, angleY, 0.92);
+
+    // Proxy mesh for pop scale + undo fade demotion target.
+    const mesh = new THREE.Group();
     mesh.position.set(mid.x, ROAD_Y, mid.z);
-    mesh.rotation.y = -snapped.angle;
-    mesh.scale.setScalar(0.92);
+    mesh.rotation.y = angleY;
+    mesh.userData.batched = true;
     this.group.add(mesh);
 
     const seg = {
@@ -119,11 +129,14 @@ export class RoadNetwork {
       cells: snapped.cells,
       diagonal: snapped.diagonal,
       mesh,
+      batchIds: ids,
+      mid,
+      angleY,
     };
     this.segments.push(seg);
     this._ensureJoint(start);
     this._ensureJoint(snapped.end);
-    this._pops.push({ mesh, t: 0 });
+    this._pops.push({ seg, t: 0 });
     this.clearPreview();
     return seg;
   }
@@ -138,7 +151,6 @@ export class RoadNetwork {
       } else {
         this._snapDenyT += dt;
         const u = Math.min(1, this._snapDenyT / dur);
-        // accent opacity 1 → 0.35 → 0.85 (no chewy)
         this._denyMul =
           u < 0.5 ? 1 - 0.65 * (u * 2) : 0.35 + 0.5 * ((u - 0.5) * 2);
         const nudgePx = motion.snapDenyNudgePx * this._pxToWorld;
@@ -176,15 +188,30 @@ export class RoadNetwork {
       const pop = this._pops[i];
       pop.t += dt;
       const u = Math.min(1, pop.t / duration);
-      pop.mesh.scale.setScalar(0.92 + 0.08 * motion.easeOut(u));
+      const scale = 0.92 + 0.08 * motion.easeOut(u);
+      const seg = pop.seg;
+      if (seg.batchIds) {
+        this.batch.setRibbonPair(
+          seg.batchIds,
+          seg.length,
+          seg.mid.x,
+          seg.mid.z,
+          seg.angleY,
+          scale
+        );
+      }
       if (u >= 1) this._pops.splice(i, 1);
     }
     for (let i = this._jointPops.length - 1; i >= 0; i--) {
       const pop = this._jointPops[i];
       pop.t += dt;
       const u = Math.min(1, pop.t / duration);
-      // Cap at 1 — overshoot made join disks read as thick circle ghosts.
-      pop.mesh.scale.setScalar(0.92 + 0.08 * motion.easeOut(u));
+      const scale = 0.92 + 0.08 * motion.easeOut(u);
+      if (pop.batchId != null) {
+        this.batch.setJoint(pop.batchId, pop.x, pop.z, scale);
+      } else if (pop.mesh) {
+        pop.mesh.scale.setScalar(scale);
+      }
       if (u >= 1) this._jointPops.splice(i, 1);
     }
   }
@@ -203,10 +230,6 @@ export class RoadNetwork {
     applyPreviewOpacity(this._previewJointB, 0.32 * mul);
   }
 
-  /**
-   * Illegal angle/length snap — accent pulse 140ms + optional 2px nudge.
-   * Debounced. Reduced-motion: static 0.5 opacity, no pulse/nudge.
-   */
   triggerSnapDeny() {
     const now = performance.now();
     if (now - this._lastSnapDenyAt < motion.snapDenyMs) return;
@@ -224,59 +247,123 @@ export class RoadNetwork {
   _ensureJoint(point) {
     const key = `${point.x.toFixed(3)},${point.z.toFixed(3)}`;
     if (this._jointByKey.has(key)) return;
-    const joint = makeJointDisk(point, false);
-    joint.scale.setScalar(0.92);
-    this.joints.add(joint);
-    this._jointByKey.set(key, joint);
-    this._jointPops.push({ mesh: joint, t: 0 });
+    const id = this.batch.allocJoint(point.x, point.z, 0.92);
+    this._jointByKey.set(key, { batchId: id, x: point.x, z: point.z });
+    this._jointPops.push({ batchId: id, x: point.x, z: point.z, t: 0 });
   }
 
-  /** Undo: hide segment mesh, drop from network (joints kept for neighbors). */
+  /**
+   * Before opacity fade: pull ribbon out of the instance batch into a real mesh.
+   */
+  ensureFadeMesh(seg) {
+    if (!seg?.batchIds) return seg?.mesh;
+    this.batch.freeRibbon(seg.batchIds);
+    seg.batchIds = null;
+    clearGroup(seg.mesh);
+    rebuildRectRibbon(seg.mesh, seg.length, false, 1, seg.angleY);
+    seg.mesh.position.set(seg.mid.x, ROAD_Y, seg.mid.z);
+    seg.mesh.rotation.y = seg.angleY;
+    seg.mesh.scale.setScalar(1);
+    seg.mesh.userData.batched = false;
+    return seg.mesh;
+  }
+
+  /** After redo fade-in: put ribbon back into the instance batch. */
+  promoteToBatch(seg) {
+    if (!seg || seg.batchIds) return;
+    clearGroup(seg.mesh);
+    seg.batchIds = this.batch.allocRibbon(
+      seg.length,
+      seg.mid.x,
+      seg.mid.z,
+      seg.angleY,
+      1
+    );
+    seg.mesh.userData.batched = true;
+  }
+
   detachSegment(seg) {
     const i = this.segments.indexOf(seg);
     if (i < 0) return;
     this.segments.splice(i, 1);
+    if (seg.batchIds) {
+      this.batch.freeRibbon(seg.batchIds);
+      seg.batchIds = null;
+    }
     this.group.remove(seg.mesh);
     if (this.segments.length === 0) this._clearJoints();
   }
 
-  /** Redo: put segment back. */
   attachSegment(seg) {
     if (this.segments.includes(seg)) return;
     this.group.add(seg.mesh);
     this.segments.push(seg);
+    if (!seg.batchIds) {
+      seg.batchIds = this.batch.allocRibbon(
+        seg.length,
+        seg.mid.x,
+        seg.mid.z,
+        seg.angleY,
+        1
+      );
+      clearGroup(seg.mesh);
+      seg.mesh.userData.batched = true;
+    }
     this._ensureJoint(seg.start);
     this._ensureJoint(seg.end);
   }
 
   _clearJoints() {
-    clearGroup(this.joints);
+    for (const rec of this._jointByKey.values()) {
+      this.batch.freeJoint(rec.batchId);
+    }
     this._jointByKey.clear();
     this._jointPops.length = 0;
   }
 
-  /** General deny (attach miss) — uses deny-pulse 180ms; snap path uses triggerSnapDeny. */
+  /** Full clear for load/replace — frees batch ribbons + joints. */
+  clearAll() {
+    this.clearPreview();
+    while (this.segments.length) {
+      const seg = this.segments[0];
+      this.detachSegment(seg);
+      disposeTree(seg.mesh);
+    }
+    this._pops.length = 0;
+  }
+
   pulseDenyPreview() {
     this.triggerSnapDeny();
   }
 }
 
-function rebuildRectRibbon(group, length, preview, opacityMul = 1) {
+function rebuildRectRibbon(group, length, preview, opacityMul = 1, angleY = 0) {
   clearGroup(group);
   const len = Math.max(0.05, length);
   const edgeOp = preview ? 0.45 * opacityMul : 1;
   const fillOp = preview ? 0.32 * opacityMul : 1;
+  // Settled ribbons: one soft shadow under edge (skip preview).
+  if (!preview && shadowTok.underEdge) {
+    const shadow = makeRoadShadow(len);
+    shadow.position.y = -0.01;
+    alignShadow(shadow, angleY);
+    if (opacityMul < 1) {
+      shadow.material = shadow.material.clone();
+      shadow.material.opacity = shadowTok.opacity * opacityMul;
+    }
+    group.add(shadow);
+  }
   const edge = new THREE.Mesh(
     new THREE.BoxGeometry(len, 0.028, ROAD_WIDTH + EDGE_PAD),
     mapMat(preview ? tokens.accent : tokens.roadEdge, {
-      transparent: preview,
+      transparent: preview || opacityMul < 1,
       opacity: edgeOp,
     })
   );
   const fill = new THREE.Mesh(
     new THREE.BoxGeometry(len, 0.034, ROAD_WIDTH),
     mapMat(preview ? tokens.accent : tokens.road, {
-      transparent: preview,
+      transparent: preview || opacityMul < 1,
       opacity: fillOp,
     })
   );
@@ -293,11 +380,6 @@ function applyPreviewOpacity(group, opacity) {
   });
 }
 
-/**
- * Fill-only plug (no edge ring). Edge+fill cylinders stacked as a
- * concentric "ghost circle" on corners — tester B 잔영. Ribbon edges
- * already outline the stroke; joint only closes the miter gap.
- */
 function makeJointDisk(point, preview = false) {
   const g = new THREE.Group();
   const r = preview ? EDGE_HALF * 0.98 : HALF * 0.98;
@@ -309,7 +391,6 @@ function makeJointDisk(point, preview = false) {
       depthWrite: !preview,
     })
   );
-  // Slightly under ribbon fill to avoid z-fight rings.
   fill.position.y = 0.001;
   g.add(fill);
   placeJointDisk(g, point.x, point.z);
@@ -324,12 +405,17 @@ function clearGroup(group) {
   while (group.children.length) {
     const child = group.children[0];
     group.remove(child);
-    child.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
-        else o.material.dispose();
-      }
-    });
+    disposeTree(child);
   }
+}
+
+function disposeTree(root) {
+  if (!root) return;
+  root.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
+      else o.material.dispose();
+    }
+  });
 }
