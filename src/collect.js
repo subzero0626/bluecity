@@ -19,6 +19,7 @@ export const UNLOCKABLES = [
   { kind: "overpass", label: "고가도로", radius: 13, color: "#9aa3ad", pillar: "#6e6256", edge: "#d9d3c7" },
   { kind: "lookout", label: "전망대", radius: 8, color: "#c4b8a5", deck: "#e07a5f", cap: "#8d8a84" },
   { kind: "fair", label: "놀이공원", radius: 12, color: "#e07a5f", cabin: "#ffd166", base: "#6e6256" },
+  { kind: "hall", label: "대형 시설", radius: 22, color: "#d7c4a3", roof: "#c4564a", base: "#8d7562" },
 ];
 
 export function offerChoices(roadStrokes, ownedKinds = []) {

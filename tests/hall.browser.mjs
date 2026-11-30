@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import puppeteer from "puppeteer-core";
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const browser = await puppeteer.launch({
+  executablePath: "/usr/bin/google-chrome-stable",
+  headless: true,
+  args: ["--no-sandbox", "--disable-gpu", "--window-size=1400,900"],
+  defaultViewport: { width: 1400, height: 900 },
+});
+
+const page = await browser.newPage();
+await page.goto("http://127.0.0.1:8080/", { waitUntil: "domcontentloaded" });
+await page.evaluate(() => localStorage.clear());
+await page.reload({ waitUntil: "domcontentloaded" });
+await sleep(300);
+
+async function drag(index) {
+  const y = 260 + (index % 8) * 60;
+  const x = 720 + (index % 3) * 12;
+  await page.mouse.move(x, y);
+  await page.mouse.down({ button: "left" });
+  await page.mouse.move(x + 380, y, { steps: 8 });
+  await page.mouse.up({ button: "left" });
+  await sleep(100);
+}
+
+async function offerLabels() {
+  return page.evaluate(() => {
+    const modal = document.getElementById("offerModal");
+    if (!modal || modal.hidden) {
+      return [];
+    }
+    return [...document.querySelectorAll("#offerChoices button")].map((button) => button.textContent);
+  });
+}
+
+async function clickOffer(label) {
+  await page.evaluate((name) => {
+    const button = [...document.querySelectorAll("#offerChoices button")].find(
+      (item) => item.textContent === name
+    );
+    (button || document.querySelector("#offerChoices button")).click();
+  }, label);
+  await sleep(70);
+}
+
+for (let i = 0; i < 30; i += 1) {
+  await drag(i);
+  const labels = await offerLabels();
+  if (labels.includes("대형 시설")) {
+    await clickOffer("대형 시설");
+    break;
+  }
+  if (labels.length > 0) {
+    await clickOffer(labels[0]);
+  }
+}
+
+await page.evaluate(() => {
+  [...document.querySelectorAll("#ownedList button")]
+    .find((item) => item.textContent === "대형 시설")
+    .click();
+});
+await sleep(80);
+await page.mouse.click(430, 160);
+await sleep(180);
+await page.screenshot({ path: "/opt/cursor/artifacts/hall-placed.png" });
+
+const placed = await page.evaluate(() => ({
+  status: document.getElementById("status").textContent,
+  decorations: document.getElementById("metricDecorations").textContent,
+  owned: document.getElementById("ownedList").textContent,
+  banned: /전력|인구|세금|신호등/.test(document.body.innerText),
+}));
+assert.equal(placed.banned, false, JSON.stringify(placed));
+assert.match(placed.decorations, /장식 1/, JSON.stringify(placed));
+assert.match(placed.status, /대형 시설 배치/, JSON.stringify(placed));
+
+await page.click("#saveName", { clickCount: 3 });
+await page.type("#saveName", "대형 시설 도시");
+await page.click("#saveBtn");
+await sleep(80);
+await page.click("#clearBtn");
+await sleep(80);
+await page.click("#saveList .btn");
+await sleep(150);
+const loaded = await page.evaluate(() => ({
+  status: document.getElementById("status").textContent,
+  decorations: document.getElementById("metricDecorations").textContent,
+  owned: document.getElementById("ownedList").textContent,
+}));
+assert.match(loaded.status, /불러오기 완료/, JSON.stringify(loaded));
+assert.match(loaded.decorations, /장식 1/, JSON.stringify(loaded));
+assert.match(loaded.owned, /대형 시설/, JSON.stringify(loaded));
+await page.screenshot({ path: "/opt/cursor/artifacts/hall-loaded.png" });
+
+await browser.close();
+console.log("Browser large facility verification passed");
+console.log(JSON.stringify({ placed, loaded }, null, 2));
