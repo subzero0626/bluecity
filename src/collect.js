@@ -9,6 +9,7 @@ export const UNLOCKABLES = [
     kind: "waterfall",
     label: "폭포",
     radius: 12,
+    drawScale: 1.8,
     color: "#3aa8b8",
     rock: "#8d7562",
     foam: "#e7fbff",

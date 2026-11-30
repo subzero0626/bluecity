@@ -506,16 +506,6 @@ function drawGround() {
   }
 }
 
-function fillPatternOrColor(img, fallback) {
-  if (img) {
-    const pattern = ctx.createPattern(img, "repeat");
-    if (pattern) {
-      return pattern;
-    }
-  }
-  return fallback;
-}
-
 function shade(hex, factor) {
   const n = hex.replace("#", "");
   const r = Math.min(255, Math.max(0, Math.round(parseInt(n.slice(0, 2), 16) * factor)));
@@ -524,12 +514,16 @@ function shade(hex, factor) {
   return `rgb(${r},${g},${b})`;
 }
 
+function drawnRoadWidth() {
+  return Math.max(14, roadLineWidth(camera.zoom));
+}
+
 function drawRoadPath(points, color, preview) {
   if (points.length < 2) {
     return;
   }
-  ctx.strokeStyle = preview ? color : fillPatternOrColor(textures.road, color);
-  ctx.lineWidth = roadLineWidth(camera.zoom);
+  ctx.strokeStyle = preview ? color : "#5c6770";
+  ctx.lineWidth = drawnRoadWidth();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.beginPath();
@@ -612,7 +606,7 @@ function drawCenterLine(start, end, intersections) {
   });
   ctx.save();
   ctx.strokeStyle = MARKINGS.lane;
-  ctx.lineWidth = Math.max(2, roadLineWidth(camera.zoom) * 0.22);
+  ctx.lineWidth = Math.max(2, drawnRoadWidth() * 0.16);
   ctx.lineCap = "butt";
   for (const dash of dashes) {
     drawMarkingSegment(dash.start, dash.end);
@@ -626,7 +620,7 @@ function drawCrosswalkStripe(center, origin, tip) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy) || 1;
-  const across = roadLineWidth(camera.zoom) * 0.92;
+  const across = drawnRoadWidth() * 0.92;
   const screen = worldToScreen(center, camera);
   const px = -dy / len;
   const py = dx / len;
@@ -642,7 +636,7 @@ function drawRoadMarkings() {
   }
   ctx.save();
   ctx.strokeStyle = MARKINGS.zebra;
-  ctx.lineWidth = Math.max(2.2, roadLineWidth(camera.zoom) * 0.2);
+  ctx.lineWidth = Math.max(2.2, drawnRoadWidth() * 0.16);
   ctx.lineCap = "butt";
   for (const pack of crosswalksFor(state.intersections, state.roads)) {
     for (const center of pack.centers) {
@@ -880,7 +874,8 @@ function drawOneDecoration(deco, alpha, invalid) {
     jet: "#e7fbff",
   };
   const center = worldToScreen(deco.center, camera);
-  const r = spec.radius * (spec.drawScale || 1) * camera.zoom;
+  const scaled = spec.radius * (spec.drawScale || 1) * camera.zoom;
+  const r = deco.kind === "waterfall" ? Math.max(46, scaled) : scaled;
   ctx.save();
   ctx.translate(center.x, center.y);
   ctx.globalAlpha = alpha;
@@ -929,9 +924,10 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = spec.color;
-    ctx.fillRect(-r * 0.22, -r * 0.72, r * 0.44, r * 0.7);
+    ctx.fillRect(-r * 0.34, -r * 0.78, r * 0.68, r * 0.86);
     ctx.fillStyle = spec.foam || "#e7fbff";
-    ctx.fillRect(-r * 0.18, -r * 0.78, r * 0.36, r * 0.08);
+    ctx.fillRect(-r * 0.3, -r * 0.84, r * 0.6, r * 0.1);
+    ctx.fillRect(-r * 0.22, -r * 0.42, r * 0.1, r * 0.46);
     ctx.fillStyle = spec.pool || "#2f8f9e";
     ctx.beginPath();
     ctx.ellipse(0, r * 0.16, r * 0.7, r * 0.3, 0, 0, Math.PI * 2);
@@ -1379,7 +1375,8 @@ function selectEraseTool() {
 }
 
 function roadPickReach() {
-  return roadLineWidth(camera.zoom) / camera.zoom + 6;
+  const pixels = drawnRoadWidth() / 2 + 10;
+  return pixels / (camera.zoom * 0.7);
 }
 
 function eraseAt(world) {
