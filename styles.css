@@ -43,24 +43,18 @@ body,
   cursor: crosshair;
 }
 
+/* Minimal HUD — brand only, no panels / pickers / chrome. */
 #hud {
   position: absolute;
-  left: 1.25rem;
-  top: 1.25rem;
+  left: 1rem;
+  top: 1rem;
   pointer-events: none;
-  color: var(--color-ink);
 }
 
 #hud h1 {
-  font-size: 1.35rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
   color: var(--color-accent);
-}
-
-#hud p {
-  margin-top: 0.25rem;
-  font-size: 0.85rem;
-  opacity: 0.75;
-  transition: opacity var(--motion-button) var(--motion-ease);
+  opacity: 0.9;
 }
