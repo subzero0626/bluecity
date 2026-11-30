@@ -367,6 +367,7 @@ export function addRoad(start, end) {
     start: { ...start },
     end: { ...end },
     strokeId: state.roadStrokes + 1,
+    strokeTip: { x: end.x, y: end.y },
   };
   state.roads.push(road);
   recordRoadStroke();
@@ -396,12 +397,14 @@ export function commitRoadDrag(drag) {
 
   const created = [];
   const strokeId = state.roadStrokes + 1;
+  const tip = points[points.length - 1];
   for (const [start, end] of parts) {
     const road = {
       id: nextId("road"),
       start: { ...start },
       end: { ...end },
       strokeId,
+      strokeTip: { x: tip.x, y: tip.y },
     };
     state.roads.push(road);
     created.push(road);

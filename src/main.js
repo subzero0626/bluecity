@@ -394,6 +394,38 @@ function syncOffer() {
     box.append(button);
   }
   modal.hidden = false;
+  placeOfferCard();
+}
+
+function latestStrokeTip() {
+  const roads = state.roads.filter((road) => road.strokeId === state.roadStrokes);
+  const marked = roads.find((road) => road.strokeTip);
+  if (marked) {
+    return marked.strokeTip;
+  }
+  const last = roads[roads.length - 1];
+  return last ? last.end : null;
+}
+
+function placeOfferCard() {
+  const modal = document.getElementById("offerModal");
+  if (!modal || modal.hidden) {
+    return;
+  }
+  const tip = latestStrokeTip();
+  const screen = tip ? worldToScreen(tip, camera) : { x: canvas.width, y: canvas.height };
+  const rect = canvas.getBoundingClientRect();
+  const sx = rect.left + (screen.x / canvas.width) * rect.width;
+  const sy = rect.top + (screen.y / canvas.height) * rect.height;
+  const endOnRight = sx >= window.innerWidth / 2;
+  const endOnBottom = sy >= window.innerHeight / 2;
+  const margin = 16;
+  const hudRect = hudEl && !hudEl.classList.contains("is-collapsed") ? hudEl.getBoundingClientRect() : null;
+  const left = hudRect ? Math.round(hudRect.right + 12) : margin;
+  modal.style.top = endOnBottom ? "72px" : "auto";
+  modal.style.bottom = endOnBottom ? "auto" : `${margin}px`;
+  modal.style.left = endOnRight ? `${left}px` : "auto";
+  modal.style.right = endOnRight ? "auto" : `${margin}px`;
 }
 
 function maybeAdvanceStage() {
@@ -1265,6 +1297,7 @@ function draw(now = 0) {
   );
   drawActors();
   drawDecorationGhost();
+  placeOfferCard();
   requestAnimationFrame(draw);
 }
 

@@ -426,10 +426,6 @@ body {
 
 .offer:not([hidden]) {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
-  top: auto;
-  left: auto;
   z-index: 45;
   display: block;
   background: transparent;
@@ -437,7 +433,7 @@ body {
 }
 
 .offer__card {
-  width: min(360px, calc(100vw - 320px));
+  width: min(360px, calc(50vw - 32px));
   pointer-events: auto;
   background: #fff;
   color: var(--ui-text);
