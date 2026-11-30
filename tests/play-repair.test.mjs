@@ -28,6 +28,7 @@ const { boxesOverlap, buildingBox, layoutTrees, roadTooClose, treeBox } = await 
   "../src/placement.js"
 );
 const { crosswalksFor } = await import("../src/markings.js");
+const { createLife, stepLife } = await import("../src/life.js");
 
 function clearAll() {
   store.clear();
@@ -162,6 +163,17 @@ clearAll();
   assert.equal(state.offeredAtStroke, 6);
 }
 
+{
+  const life = createLife();
+  const homes = [{ id: "h", type: "house", center: { x: 0, y: 0 }, w: 12, h: 10 }];
+  stepLife(life, [], homes, 0);
+  const person = life.people[0];
+  assert.ok(person.span >= 40, "the walk beside a house is long enough to see");
+  stepLife(life, [], homes, 0.5);
+  assert.ok(Math.abs(person.along) >= 6, "the person moves along the path, not only their legs");
+  assert.ok(Math.abs(person.along) <= person.span / 2 + 0.001);
+}
+
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 const placeFn = main.slice(main.indexOf("function placeAt"), main.indexOf("function moveAt"));
 assert.match(placeFn, /resetDecorateTool\(false\)/);
@@ -172,6 +184,7 @@ assert.match(main, /b\.type === "tower"[\s\S]{0,80}drawPine\(/);
 assert.match(main, /Math\.max\(48, 36 \* camera\.zoom\)/);
 assert.match(main, /function drawWalker/);
 assert.match(main, /arc\(0, -16, 4\.4, 0, Math\.PI \* 2\)/);
+assert.match(main, /person\.along \* camera\.zoom/);
 assert.match(main, /person\.along \* 1\.4/);
 assert.match(main, /input\.drawingRoad && input\.drag && screenDistance\(decorate\.pointerStart, screen\) < 14/);
 assert.match(main, /dismissOffer\(\)/);

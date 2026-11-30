@@ -31,7 +31,43 @@ const crowded = await page.evaluate(() => ({
 }));
 assert.equal(crowded.banned, false);
 assert.match(crowded.buildings, /^[1-3] \/ 10$/, crowded.buildings);
-await sleep(600);
+
+async function walkerPoint() {
+  return page.evaluate(() => {
+    const canvas = document.getElementById("cityCanvas");
+    const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+    let sx = 0;
+    let sy = 0;
+    let n = 0;
+    for (let y = 0; y < canvas.height; y += 2) {
+      for (let x = 400; x < canvas.width; x += 2) {
+        const i = (y * canvas.width + x) * 4;
+        const r = pixels[i];
+        const g = pixels[i + 1];
+        const b = pixels[i + 2];
+        if (r > 210 && g > 160 && g < 230 && b > 120 && b < 200 && r > g && g > b) {
+          sx += x;
+          sy += y;
+          n += 1;
+        }
+      }
+    }
+    return n ? { x: sx / n, y: sy / n } : null;
+  });
+}
+
+const spots = [];
+for (let i = 0; i < 8; i += 1) {
+  spots.push(await walkerPoint());
+  await sleep(200);
+}
+const origin = spots.find(Boolean);
+assert.ok(origin, "a person should be visible beside a house");
+const traveled = spots.filter(Boolean).reduce((best, spot) => {
+  return Math.max(best, Math.hypot(spot.x - origin.x, spot.y - origin.y));
+}, 0);
+assert.ok(traveled >= 16, `person should pace beside the house, moved ${traveled.toFixed(1)}px`);
+await sleep(200);
 await page.screenshot({ path: "/opt/cursor/artifacts/play-crowd-actors.png" });
 
 await page.click("#clearBtn");

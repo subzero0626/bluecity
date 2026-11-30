@@ -13,7 +13,7 @@ import {
   placementBlockReason,
 } from "./decorations.js";
 import { screenToWorld, worldToScreen } from "./geometry.js";
-import { carPoint, createLife, personPoint, stepLife } from "./life.js";
+import { carPoint, createLife, stepLife } from "./life.js";
 import { centerDashes, crosswalksFor, insetFor, MARKINGS } from "./markings.js";
 import { boxesOverlap, layoutTrees, treeBox } from "./placement.js";
 import {
@@ -1004,7 +1004,6 @@ function drawActors() {
       continue;
     }
     const base = worldToScreen(building.center, camera);
-    const pace = worldToScreen(personPoint(building, person), camera);
     let sideX = 1;
     let sideY = 0;
     let awayX = 0;
@@ -1025,11 +1024,12 @@ function drawActors() {
       }
     }
     const awayLen = Math.hypot(awayX, awayY) || 1;
+    const step = person.along * camera.zoom;
     const swing = Math.sin(person.along * 1.4) * 4;
     ctx.save();
     ctx.translate(
-      base.x + sideX * 36 + (awayX / awayLen) * 10 + (pace.x - base.x),
-      base.y + sideY * 36 + (awayY / awayLen) * 10 + (pace.y - base.y)
+      base.x + sideX * step + (awayX / awayLen) * 26,
+      base.y + sideY * step + (awayY / awayLen) * 26
     );
     drawWalker(person.color, swing);
     ctx.restore();

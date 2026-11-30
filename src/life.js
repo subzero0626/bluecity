@@ -1,7 +1,7 @@
 import { distance } from "./geometry.js";
 
 const CAR_SPEED = 8;
-const PERSON_SPEED = 3.2;
+const PERSON_SPEED = 16;
 const CAR_CAP = 6;
 const CAR_COLORS = ["#ef8a5a", "#ffd166", "#f4f1ea", "#d46a6a"];
 const COAT_COLORS = ["#e07a5f", "#81b29a", "#f2cc8f", "#6d597a"];
@@ -53,7 +53,7 @@ export function stepLife(life, roads, buildings, dt) {
       buildingId: home.id,
       along: 0,
       dir: 1,
-      span: 10,
+      span: 44,
       color: COAT_COLORS[life.people.length % COAT_COLORS.length],
     });
   }
