@@ -402,6 +402,20 @@ body {
   background: #fff;
 }
 
+.buttons + .buttons {
+  margin-top: 0.45rem;
+}
+
+.btn.is-active {
+  background: var(--ui-blue-500);
+  border-color: var(--ui-blue-700);
+  color: #fff;
+}
+
+.btn.is-active img.icon {
+  filter: brightness(0) invert(1);
+}
+
 .save-status {
   min-height: 1.1rem;
   margin: 0.5rem 0 0;

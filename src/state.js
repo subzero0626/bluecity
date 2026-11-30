@@ -13,6 +13,7 @@ export const state = {
   roads: [],
   intersections: [],
   buildings: [],
+  decorations: [],
   // Player-facing road count = successful drag strokes (not post-split segments).
   roadStrokes: 0,
   goalStage: 0,
@@ -32,6 +33,7 @@ export function isWorldEmpty() {
     state.roads.length === 0 &&
     state.intersections.length === 0 &&
     state.buildings.length === 0 &&
+    state.decorations.length === 0 &&
     state.roadStrokes === 0
   );
 }
@@ -40,6 +42,7 @@ export function resetState() {
   state.roads.length = 0;
   state.intersections.length = 0;
   state.buildings.length = 0;
+  state.decorations.length = 0;
   state.roadStrokes = 0;
   state.goalStage = 0;
 }
@@ -53,6 +56,7 @@ export function snapshotState() {
     roads: structuredClone(state.roads),
     intersections: structuredClone(state.intersections),
     buildings: structuredClone(state.buildings),
+    decorations: structuredClone(state.decorations),
     roadStrokes: state.roadStrokes,
     goalStage: state.goalStage,
     idSeed,
@@ -64,6 +68,7 @@ export function restoreSnapshot(snapshot) {
   state.roads.push(...(snapshot.roads ?? []));
   state.intersections.push(...(snapshot.intersections ?? []));
   state.buildings.push(...(snapshot.buildings ?? []));
+  state.decorations.push(...(snapshot.decorations ?? []));
   state.roadStrokes = snapshot.roadStrokes ?? snapshot.roads?.length ?? 0;
   state.goalStage = snapshot.goalStage ?? 0;
   idSeed = snapshot.idSeed ?? 1;
