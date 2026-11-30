@@ -118,6 +118,13 @@
   --draw-keyboard-assist: none;
   --select-double-click: off;
 
+  /* Esc · focus — no trap / inert overlays */
+  --focus-trap: off;
+  --esc-order: save-menu > selection > tool;
+  --esc-order-with-toast: toast > save-menu > selection > tool;
+  --esc-default-tool: select;
+  --esc-bubbles-to-browser: false;
+
   color-scheme: light;
   font-family: "Segoe UI", "Noto Sans KR", sans-serif;
 }

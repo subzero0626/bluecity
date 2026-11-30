@@ -189,6 +189,18 @@ export const DRAW_INPUT = "pointer";
 export const DRAW_KEYBOARD_ASSIST = "none";
 
 /**
+ * Esc / focus (design-tokens «Esc 우선순위 · 포커스 트랩»).
+ * --esc-order-with-toast: toast > save-menu > selection > tool
+ */
+export const focusTrap = false;
+export const esc = {
+  order: ["toast", "save-menu", "selection", "tool"],
+  orderWithToast: "toast > save-menu > selection > tool",
+  defaultTool: "select",
+  bubblesToBrowser: false,
+};
+
+/**
  * Pan clamp (tester #35 FAIL fix): keep view overlapping content.
  * lookAt range = content ± (viewHalf − keep). keep = KEEP_FRAC × viewHalf.
  * Old pad 6L / minHalf 8L were wider than the ortho frustum → empty white.
