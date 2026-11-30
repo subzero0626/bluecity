@@ -21,6 +21,7 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
   ZOOM_WHEEL_STEP,
+  copy,
   motion,
   tokens,
 } from "./tokens.js";
@@ -68,8 +69,11 @@ scene.add(props);
 const placer = new PropPlacer(props, () => roads.segments);
 
 const emptyHint = document.getElementById("empty-hint");
+const cameraHint = document.getElementById("camera-hint");
 const denyFlash = document.getElementById("deny-flash");
-wireEmptyHint();
+const CAMERA_HINT_KEY = "bluecity-camera-hint-seen";
+let cameraHintArmed = false;
+wireHints();
 wireHud();
 wireHistoryKeys();
 
@@ -79,8 +83,12 @@ const history = new StrokeHistory({
   propsGroup: props,
   placer,
   onEmptyChange: (empty) => {
-    if (empty) showEmptyHint();
-    else hideEmptyHint();
+    if (empty) {
+      hideCameraHint(true);
+      showEmptyHint();
+    } else {
+      hideEmptyHint();
+    }
   },
 });
 
@@ -122,6 +130,7 @@ canvas.addEventListener(
       ZOOM_MAX,
       Math.max(ZOOM_MIN, frustumTarget * (1 + e.deltaY * ZOOM_WHEEL_STEP))
     );
+    dismissCameraHint("wheel");
   },
   { passive: false }
 );
@@ -224,6 +233,7 @@ canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("pointerdown", (e) => {
   if (pan.onPointerDown(e)) {
     canvas.setPointerCapture(e.pointerId);
+    if (e.button === 2) dismissCameraHint("pan-right");
     return;
   }
   if (e.button !== 0) return;
@@ -272,6 +282,7 @@ canvas.addEventListener("pointerup", (e) => {
         // fillBesideSegment already gap-fills near this stroke.
         const placed = placer.fillBesideSegment(seg);
         history.pushStroke(seg, placed, newCars);
+        queueCameraHintAfterStroke();
       }
     }
   }
@@ -288,18 +299,25 @@ canvas.addEventListener("pointercancel", () => {
   roads.clearPreview();
 });
 
-/** Design B: empty-map one-line hint (in/out/pulse tokens). */
-function wireEmptyHint() {
-  if (!emptyHint) return;
-  emptyHint.hidden = true;
-  emptyHint.classList.remove("is-in", "is-out");
+/** Design B: empty-map + first-run camera hints (queue max 1). */
+function wireHints() {
+  if (emptyHint) {
+    emptyHint.textContent = copy.emptyHint;
+    emptyHint.hidden = true;
+    emptyHint.classList.remove("is-in", "is-out");
+  }
+  if (cameraHint) {
+    cameraHint.textContent = copy.cameraHint;
+    cameraHint.hidden = true;
+    cameraHint.classList.remove("is-in", "is-out");
+  }
 }
 
 function showEmptyHint() {
   if (!emptyHint) return;
+  hideCameraHint(true);
   emptyHint.hidden = false;
   emptyHint.classList.remove("is-out");
-  // restart in animation
   void emptyHint.offsetWidth;
   emptyHint.classList.add("is-in");
 }
@@ -315,7 +333,55 @@ function hideEmptyHint() {
     emptyHint.removeEventListener("transitionend", done);
   };
   emptyHint.addEventListener("transitionend", done);
-  // Fallback if no transition fires
+  setTimeout(done, motion.emptyHintOutMs + 40);
+}
+
+function queueCameraHintAfterStroke() {
+  if (localStorage.getItem(CAMERA_HINT_KEY) === "1") return;
+  if (cameraHintArmed) return;
+  cameraHintArmed = true;
+  // after empty-hint out
+  setTimeout(() => {
+    if (roads.segments.length < 1) return;
+    if (localStorage.getItem(CAMERA_HINT_KEY) === "1") return;
+    showCameraHint();
+  }, motion.emptyHintOutMs + 60);
+}
+
+function showCameraHint() {
+  if (!cameraHint || !emptyHint?.hidden) return;
+  cameraHint.hidden = false;
+  cameraHint.classList.remove("is-out");
+  void cameraHint.offsetWidth;
+  cameraHint.classList.add("is-in");
+}
+
+function dismissCameraHint() {
+  if (!cameraHint || cameraHint.hidden) return;
+  hideCameraHint(false);
+  try {
+    localStorage.setItem(CAMERA_HINT_KEY, "1");
+  } catch {
+    /* ignore quota */
+  }
+}
+
+function hideCameraHint(immediate) {
+  if (!cameraHint) return;
+  if (immediate || cameraHint.hidden) {
+    cameraHint.hidden = true;
+    cameraHint.classList.remove("is-in", "is-out");
+    return;
+  }
+  if (cameraHint.classList.contains("is-out")) return;
+  cameraHint.classList.remove("is-in");
+  cameraHint.classList.add("is-out");
+  const done = () => {
+    cameraHint.hidden = true;
+    cameraHint.classList.remove("is-out");
+    cameraHint.removeEventListener("transitionend", done);
+  };
+  cameraHint.addEventListener("transitionend", done);
   setTimeout(done, motion.emptyHintOutMs + 40);
 }
 

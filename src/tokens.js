@@ -164,6 +164,27 @@ export const deny = {
   color: null,
 };
 
+/**
+ * Perf budget (design-tokens.md «성능 예산»).
+ * Over soft caps → stop spawning that kind (don't add postfx).
+ */
+export const budget = {
+  carMax: 40,
+  houseSoft: 200,
+  treeSoft: 120,
+  shadowLayers: 1,
+  pointLights: 0,
+  particles: 0,
+  postfx: false,
+  targetFps: 60,
+};
+
+/** Hint copy (design B) — one line at a time. */
+export const copy = {
+  emptyHint: "드래그해서 도로를 그어요",
+  cameraHint: "휠로 확대·축소, 우클릭으로 이동",
+};
+
 /** Pick a building face color by mix weights. */
 export function pickBuildingColor() {
   const r = Math.random();

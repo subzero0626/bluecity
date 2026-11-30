@@ -1,6 +1,6 @@
 import { damp, dampAngle } from "./motion.js";
 import { makeCar } from "./shapes.js";
-import { motion, tokens } from "./tokens.js";
+import { budget, motion, tokens } from "./tokens.js";
 
 export class CarSystem {
   constructor(scene) {
@@ -11,12 +11,14 @@ export class CarSystem {
   }
 
   onRoadAdded(segment, network) {
+    if (this.cars.length >= budget.carMax) return;
     if (network.segments.length === 1 || Math.random() < 0.5) {
       this.spawn(segment);
     }
   }
 
   spawn(segment) {
+    if (this.cars.length >= budget.carMax) return null;
     const color = this._colors[this.cars.length % this._colors.length];
     const mesh = makeCar(color);
     mesh.scale.setScalar(0.7);
@@ -57,10 +59,8 @@ export class CarSystem {
     if (network.segments.length === 0) return;
 
     this._spawnAcc += dt;
-    if (
-      this._spawnAcc > 3.5 &&
-      this.cars.length < Math.min(6, network.segments.length + 1)
-    ) {
+    const softCap = Math.min(budget.carMax, network.segments.length + 1);
+    if (this._spawnAcc > 3.5 && this.cars.length < softCap) {
       this._spawnAcc = 0;
       const seg = network.segments[(Math.random() * network.segments.length) | 0];
       this.spawn(seg);

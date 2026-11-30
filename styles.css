@@ -37,6 +37,8 @@
   --motion-empty-hint-pulse: 900ms;
   --motion-empty-hint-pulse-period: 1800ms;
   --motion-empty-hint-out: 180ms;
+  --motion-camera-hint-in: 320ms;
+  --motion-camera-hint-out: 180ms;
   --motion-undo-fade: 160ms;
   --motion-redo-fade: 160ms;
   --motion-deny-pulse: 180ms;
@@ -45,6 +47,11 @@
   --motion-snap-deny-nudge: 2px;
   --motion-reduce-cap: 80ms;
   --motion-reduce-off: 0ms;
+  --copy-empty-hint: "드래그해서 도로를 그어요";
+  --copy-camera-hint: "휠로 확대·축소, 우클릭으로 이동";
+  --budget-car-max: 40;
+  --budget-house-soft: 200;
+  --budget-tree-soft: 120;
 
   --focus-ring-width: 1px;
   --focus-ring-color: var(--color-accent);
@@ -162,36 +169,63 @@ body,
 }
 
 /* Backlog 12: empty-map one-line hint */
-.empty-hint {
+.empty-hint,
+.camera-hint {
   pointer-events: none;
   position: absolute;
   left: 50%;
-  top: 46%;
-  transform: translate(-50%, 6px);
   margin: 0;
   font-size: 0.95rem;
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--color-ink);
   opacity: 0;
+  transform: translate(-50%, 6px);
   transition:
     opacity var(--motion-empty-hint-out) var(--motion-ease),
     transform var(--motion-empty-hint-out) var(--motion-ease);
 }
 
-.empty-hint.is-in {
-  opacity: 1;
+.empty-hint {
+  top: 46%;
+}
+
+.camera-hint {
+  top: auto;
+  bottom: 1.75rem;
+  color: var(--color-ink);
+  opacity: 0;
+}
+
+.empty-hint.is-in,
+.camera-hint.is-in {
+  opacity: 0.85;
   transform: translate(-50%, 0);
   transition-duration: var(--motion-empty-hint-in);
+}
+
+.empty-hint.is-in {
   animation: empty-hint-pulse var(--motion-empty-hint-pulse-period)
     var(--motion-ease) infinite;
 }
 
-.empty-hint.is-out {
+.camera-hint.is-in {
+  /* pulse off — design B */
+  animation: none;
+  opacity: 0.7;
+  transition-duration: var(--motion-camera-hint-in);
+}
+
+.empty-hint.is-out,
+.camera-hint.is-out {
   opacity: 0;
   transform: translate(-50%, 0);
   animation: none;
   transition-duration: var(--motion-empty-hint-out);
+}
+
+.camera-hint.is-out {
+  transition-duration: var(--motion-camera-hint-out);
 }
 
 @keyframes empty-hint-pulse {
@@ -251,16 +285,20 @@ body,
     --motion-empty-hint-pulse: var(--motion-reduce-off);
     --motion-empty-hint-pulse-period: var(--motion-reduce-off);
     --motion-empty-hint-out: var(--motion-reduce-off);
+    --motion-camera-hint-in: var(--motion-reduce-cap);
+    --motion-camera-hint-out: var(--motion-reduce-off);
     --motion-undo-fade: var(--motion-reduce-cap);
     --motion-redo-fade: var(--motion-reduce-cap);
   }
 
-  .empty-hint.is-in {
+  .empty-hint.is-in,
+  .camera-hint.is-in {
     animation: none;
     transform: translate(-50%, 0);
   }
 
-  .empty-hint.is-out {
+  .empty-hint.is-out,
+  .camera-hint.is-out {
     transition-duration: 0ms;
   }
 
