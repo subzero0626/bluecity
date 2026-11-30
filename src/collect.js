@@ -5,6 +5,15 @@ export const UNLOCKABLES = [
   { kind: "plaza", label: "광장", radius: 14, color: "#e4c48a", accent: "#f4e2bc" },
   { kind: "lake", label: "호수", radius: 13, color: "#4eb6c8", accent: "#d8f4f8" },
   { kind: "statue", label: "조형물", radius: 6, color: "#d9d3c7", accent: "#8d8a84" },
+  {
+    kind: "waterfall",
+    label: "폭포",
+    radius: 12,
+    color: "#3aa8b8",
+    rock: "#8d7562",
+    foam: "#e7fbff",
+    pool: "#2f8f9e",
+  },
 ];
 
 export function offerChoices(roadStrokes, ownedKinds = []) {
