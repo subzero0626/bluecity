@@ -14,9 +14,10 @@ import {
 } from "./snap.js";
 import {
   CAMERA_FRUSTUM,
+  CELL_L,
   MAX_CELLS,
-  PAN_CLAMP_MIN_HALF,
-  PAN_CLAMP_PAD,
+  PAN_CLAMP_EMPTY_HALF,
+  PAN_CLAMP_KEEP_FRAC,
   ZOOM_MAX,
   ZOOM_MIN,
   ZOOM_WHEEL_STEP,
@@ -151,7 +152,10 @@ function translateCameraXZ(dx, dz) {
   applyLookAt();
 }
 
-/** Content AABB + pad so flick coast cannot empty the viewport. */
+/**
+ * Frustum-aware look-at clamp: view must keep overlapping content.
+ * Iso lookAt is the ground hit at screen center — pad must stay < viewHalf.
+ */
 function panBounds() {
   let minX = Infinity;
   let maxX = -Infinity;
@@ -168,36 +172,39 @@ function panBounds() {
     }
   }
   props.traverse((obj) => {
-    if (!obj.isMesh && !obj.isGroup) return;
-    if (obj === props) return;
-    if (obj.parent !== props) return;
+    if (obj === props || obj.parent !== props) return;
     any = true;
-    minX = Math.min(minX, obj.position.x);
-    maxX = Math.max(maxX, obj.position.x);
-    minZ = Math.min(minZ, obj.position.z);
-    maxZ = Math.max(maxZ, obj.position.z);
+    const r = obj.userData?.radius || CELL_L * 0.2;
+    minX = Math.min(minX, obj.position.x - r);
+    maxX = Math.max(maxX, obj.position.x + r);
+    minZ = Math.min(minZ, obj.position.z - r);
+    maxZ = Math.max(maxZ, obj.position.z + r);
   });
   if (!any) {
-    const h = PAN_CLAMP_MIN_HALF;
+    const h = PAN_CLAMP_EMPTY_HALF;
     return { minX: -h, maxX: h, minZ: -h, maxZ: h };
   }
-  const pad = PAN_CLAMP_PAD;
-  let out = {
-    minX: minX - pad,
-    maxX: maxX + pad,
-    minZ: minZ - pad,
-    maxZ: maxZ + pad,
-  };
-  const halfX = Math.max(PAN_CLAMP_MIN_HALF, (out.maxX - out.minX) / 2);
-  const halfZ = Math.max(PAN_CLAMP_MIN_HALF, (out.maxZ - out.minZ) / 2);
-  const cx = (out.minX + out.maxX) / 2;
-  const cz = (out.minZ + out.maxZ) / 2;
-  return {
-    minX: cx - halfX,
-    maxX: cx + halfX,
-    minZ: cz - halfZ,
-    maxZ: cz + halfZ,
-  };
+
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const viewHalfX = frustum * aspect;
+  const viewHalfZ = frustum;
+  const keepX = viewHalfX * PAN_CLAMP_KEEP_FRAC;
+  const keepZ = viewHalfZ * PAN_CLAMP_KEEP_FRAC;
+
+  let loX = minX - viewHalfX + keepX;
+  let hiX = maxX + viewHalfX - keepX;
+  let loZ = minZ - viewHalfZ + keepZ;
+  let hiZ = maxZ + viewHalfZ - keepZ;
+  // Tiny map: pin lookAt to content center so flick cannot empty the view.
+  if (loX > hiX) {
+    const cx = (minX + maxX) / 2;
+    loX = hiX = cx;
+  }
+  if (loZ > hiZ) {
+    const cz = (minZ + maxZ) / 2;
+    loZ = hiZ = cz;
+  }
+  return { minX: loX, maxX: hiX, minZ: loZ, maxZ: hiZ };
 }
 
 const pan = createPanController({

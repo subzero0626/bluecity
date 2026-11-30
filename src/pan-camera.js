@@ -3,6 +3,7 @@
  * Kept out of road snap-attach / preview damp (Dev A #31).
  * No overshoot / bounce — exponential velocity decay only.
  * Token --pan-inertia false is ignored: #32 coast stays.
+ * Velocity follows *clamped* look-at delta so flick cannot arm past bounds.
  */
 
 export const PAN_INERTIA_HALFLIFE_MS = 140;
@@ -34,17 +35,17 @@ export function createPanController({
   }
 
   function clampLookAt() {
-    if (!getBounds || !getLookAt || !setLookAt) return;
+    if (!getBounds || !getLookAt || !setLookAt) return false;
     const b = getBounds();
-    if (!b) return;
+    if (!b) return false;
     const p = getLookAt();
     const x = Math.min(b.maxX, Math.max(b.minX, p.x));
     const z = Math.min(b.maxZ, Math.max(b.minZ, p.z));
-    if (x !== p.x || z !== p.z) {
-      setLookAt(x, z);
-      if (x !== p.x) vx = 0;
-      if (z !== p.z) vz = 0;
-    }
+    if (x === p.x && z === p.z) return false;
+    setLookAt(x, z);
+    if (x !== p.x) vx = 0;
+    if (z !== p.z) vz = 0;
+    return true;
   }
 
   function onPointerDown(e) {
@@ -68,10 +69,17 @@ export function createPanController({
     const dt = Math.max(0.001, (now - lastT) / 1000);
     const dx = p.x - last.x;
     const dz = p.z - last.z;
+    const before = getLookAt ? getLookAt() : null;
     translateXZ(-dx, -dz);
     clampLookAt();
-    vx = -dx / dt;
-    vz = -dz / dt;
+    if (before && getLookAt) {
+      const after = getLookAt();
+      vx = (after.x - before.x) / dt;
+      vz = (after.z - before.z) / dt;
+    } else {
+      vx = -dx / dt;
+      vz = -dz / dt;
+    }
     // Re-sample after camera move so next delta is stable.
     last = worldFromEvent(e) || { x: p.x - dx, z: p.z - dz };
     lastT = now;
@@ -88,9 +96,13 @@ export function createPanController({
   function cancel() {
     panning = false;
     last = null;
+    vx = 0;
+    vz = 0;
   }
 
   function update(dt) {
+    // Re-clamp every frame (zoom changes viewHalf / content grows).
+    clampLookAt();
     if (panning) return;
     const speed = Math.hypot(vx, vz);
     if (speed < PAN_STOP_SPEED) {
