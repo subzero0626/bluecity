@@ -563,10 +563,10 @@ function fillPoly(points, color) {
   ctx.fill();
 }
 
-function drawGroundShadow(radiusX, radiusY) {
-  ctx.fillStyle = "rgba(72, 58, 40, 0.2)";
+function drawGroundShadow(radiusX, radiusY, offsetY = 0) {
+  ctx.fillStyle = "rgba(8, 12, 22, 0.48)";
   ctx.beginPath();
-  ctx.ellipse(0, radiusY * 0.65, radiusX, radiusY, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, offsetY, radiusX, Math.max(2.4, radiusY), 0, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -598,7 +598,7 @@ function drawHouse(b, pulse) {
   const wall = Math.min(b.w, b.h) * 0.46 * scale;
   const roof = wall * 1.25;
   const overhang = 1.32;
-  drawGroundShadow(halfW * 1.45, halfD * 0.42);
+  drawGroundShadow(halfW * 1.05, Math.max(2.6, halfD * 0.28), halfD * 0.72);
   drawWalls(halfW, halfD, wall, b.color);
 
   const eL = [-halfW * overhang, -wall];
@@ -622,7 +622,7 @@ function drawShop(b, pulse) {
   const wall = Math.min(b.w, b.h) * 0.34 * scale;
   const rise = wall * 1.15;
   const overhang = 1.24;
-  drawGroundShadow(halfW * 1.5, halfD * 0.4);
+  drawGroundShadow(halfW * 1.05, Math.max(2.6, halfD * 0.28), halfD * 0.55);
   drawWalls(halfW, halfD, wall, b.color);
 
   const eF = [0, halfD * overhang - wall + rise * 0.08];
@@ -634,7 +634,7 @@ function drawShop(b, pulse) {
 }
 
 function drawPine(spread) {
-  drawGroundShadow(spread * 0.78, spread * 0.24);
+  drawGroundShadow(spread * 0.42, Math.max(2.4, spread * 0.1), spread * 0.5);
   const trunkW = Math.max(1.6, spread * 0.14);
   ctx.fillStyle = "#6b442c";
   ctx.fillRect(-trunkW / 2, -spread * 0.08, trunkW, spread * 0.62);
@@ -935,6 +935,42 @@ function drawIntersections() {
   }
 }
 
+function drawWalker(color, swing) {
+  ctx.fillStyle = "rgba(8, 12, 22, 0.45)";
+  ctx.beginPath();
+  ctx.ellipse(0, 8, 7, 2.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = shade(color, 0.55);
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-2, -1);
+  ctx.lineTo(-2 + swing, 8);
+  ctx.moveTo(2, -1);
+  ctx.lineTo(2 - swing, 8);
+  ctx.stroke();
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(-4, -8);
+  ctx.lineTo(-7, -2 + swing * 0.35);
+  ctx.moveTo(4, -8);
+  ctx.lineTo(7, -2 - swing * 0.35);
+  ctx.stroke();
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(0, -8, 4.2, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#f4d2b3";
+  ctx.beginPath();
+  ctx.arc(0, -16, 4.4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function drawActors() {
   for (const car of life.cars) {
     const road = state.roads.find((item) => item.id === car.roadId);
@@ -989,21 +1025,13 @@ function drawActors() {
       }
     }
     const awayLen = Math.hypot(awayX, awayY) || 1;
+    const swing = Math.sin(person.along * 1.4) * 4;
     ctx.save();
     ctx.translate(
       base.x + sideX * 36 + (awayX / awayLen) * 10 + (pace.x - base.x),
-      base.y + sideY * 36 + (awayY / awayLen) * 10
+      base.y + sideY * 36 + (awayY / awayLen) * 10 + (pace.y - base.y)
     );
-    ctx.fillStyle = "#243044";
-    ctx.fillRect(-7, -16, 14, 24);
-    ctx.beginPath();
-    ctx.arc(0, -22, 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = person.color;
-    ctx.fillRect(-5, -14, 10, 20);
-    ctx.beginPath();
-    ctx.arc(0, -22, 5, 0, Math.PI * 2);
-    ctx.fill();
+    drawWalker(person.color, swing);
     ctx.restore();
   }
 }
