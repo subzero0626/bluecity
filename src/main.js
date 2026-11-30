@@ -166,6 +166,8 @@ canvas.addEventListener("pointerup", (e) => {
     if (seg) {
       cars.onRoadAdded(seg, roads);
       placer.fillBesideSegment(seg);
+      // Backlog 4: also top up underfilled lots between ribbons.
+      placer.densifyNetwork(4);
     }
   }
   start = null;
@@ -193,7 +195,8 @@ function seedStarter() {
   const seedSeg = roads.commit(seedStart, seedSnap);
   if (seedSeg) {
     cars.onRoadAdded(seedSeg, roads);
-    placer.fillBesideSegment(seedSeg, 8);
+    placer.fillBesideSegment(seedSeg);
+    placer.densifyNetwork(6);
   }
 }
 
