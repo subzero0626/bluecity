@@ -4,7 +4,7 @@ export const UNLOCKABLES = [
   { kind: "bench", label: "벤치", radius: 6, color: "#c9844a", wood: "#8a5a32" },
   { kind: "plaza", label: "광장", radius: 14, color: "#e4c48a", accent: "#f4e2bc" },
   { kind: "lake", label: "호수", radius: 13, color: "#4eb6c8", accent: "#d8f4f8" },
-  { kind: "statue", label: "조형물", radius: 6, color: "#d9d3c7", accent: "#8d8a84" },
+  { kind: "statue", label: "조형물", radius: 6, drawScale: 2.6, color: "#d9d3c7", accent: "#8d8a84" },
   {
     kind: "waterfall",
     label: "폭포",

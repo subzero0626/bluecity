@@ -13,13 +13,12 @@ import {
   placementBlockReason,
 } from "./decorations.js";
 import { screenToWorld, worldToScreen } from "./geometry.js";
-import { carPoint, createLife, stepLife } from "./life.js";
+import { createLife, stepLife } from "./life.js";
 import { centerDashes, crosswalksFor, insetFor, MARKINGS } from "./markings.js";
 import { boxesOverlap, layoutTrees, treeBox } from "./placement.js";
 import {
   createRoadDrag,
   finalizeDragPoints,
-  previewJunctions,
   roadLineWidth,
   updateRoadDrag,
 } from "./road-drag.js";
@@ -110,8 +109,6 @@ const STYLE = getComputedStyle(document.documentElement);
 const COLOR_GRID = STYLE.getPropertyValue("--world-grid").trim() || "#243049";
 const COLOR_ROAD = STYLE.getPropertyValue("--road").trim() || "#9aa8bd";
 const COLOR_ROAD_PREVIEW = STYLE.getPropertyValue("--road-preview").trim() || "#2d6bff";
-const COLOR_INTERSECTION = STYLE.getPropertyValue("--intersection").trim() || "#f2cc60";
-
 const textures = {
   groundTop: null,
   groundLeft: null,
@@ -496,6 +493,56 @@ function drawRoad(start, end, color = COLOR_ROAD) {
   drawRoadPath([start, end], color, color === COLOR_ROAD_PREVIEW);
 }
 
+function sameRoadPoint(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y) < 0.8;
+}
+
+function roadChains(roads) {
+  const items = roads.map((road) => ({ road, used: false }));
+  const chains = [];
+  for (const item of items) {
+    if (item.used) {
+      continue;
+    }
+    item.used = true;
+    const chain = [{ ...item.road.start }, { ...item.road.end }];
+    let grew = true;
+    while (grew) {
+      grew = false;
+      const head = chain[0];
+      const tail = chain[chain.length - 1];
+      for (const other of items) {
+        if (
+          other.used ||
+          other.road.strokeId == null ||
+          other.road.strokeId !== item.road.strokeId
+        ) {
+          continue;
+        }
+        if (sameRoadPoint(other.road.start, tail)) {
+          chain.push({ ...other.road.end });
+          other.used = true;
+          grew = true;
+        } else if (sameRoadPoint(other.road.end, tail)) {
+          chain.push({ ...other.road.start });
+          other.used = true;
+          grew = true;
+        } else if (sameRoadPoint(other.road.end, head)) {
+          chain.unshift({ ...other.road.start });
+          other.used = true;
+          grew = true;
+        } else if (sameRoadPoint(other.road.start, head)) {
+          chain.unshift({ ...other.road.end });
+          other.used = true;
+          grew = true;
+        }
+      }
+    }
+    chains.push(chain);
+  }
+  return chains;
+}
+
 function drawMarkingSegment(start, end) {
   const a = worldToScreen(start, camera);
   const b = worldToScreen(end, camera);
@@ -764,11 +811,19 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.fillStyle = spec.color;
     ctx.fillRect(-r * 0.55, -r * 0.35, r * 1.1, r * 0.16);
   } else if (deco.kind === "statue") {
-    ctx.fillStyle = spec.accent;
-    ctx.fillRect(-r * 0.16, -r * 0.1, r * 0.32, r * 0.7);
+    ctx.fillStyle = spec.accent || "#8d8a84";
+    ctx.fillRect(-r * 0.7, r * 0.22, r * 1.4, r * 0.28);
+    ctx.fillStyle = shade(spec.color, 0.78);
+    ctx.fillRect(-r * 0.22, -r * 0.42, r * 0.44, r * 0.7);
+    ctx.strokeStyle = spec.color;
+    ctx.lineWidth = Math.max(2, r * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.46, -r * 0.12);
+    ctx.lineTo(r * 0.46, -r * 0.12);
+    ctx.stroke();
     ctx.fillStyle = spec.color;
     ctx.beginPath();
-    ctx.arc(0, -r * 0.35, r * 0.28, 0, Math.PI * 2);
+    ctx.arc(0, -r * 0.62, r * 0.24, 0, Math.PI * 2);
     ctx.fill();
   } else if (deco.kind === "waterfall") {
     ctx.fillStyle = spec.rock || "#8d7562";
@@ -925,14 +980,32 @@ function drawDecorationGhost() {
   }
 }
 
-function drawIntersections() {
-  for (const ix of state.intersections) {
-    const p = worldToScreen(ix.point, camera);
-    ctx.fillStyle = COLOR_INTERSECTION;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
-    ctx.fill();
+function sharesRoadEnd(road, point) {
+  return state.roads.some((other) => {
+    if (other.id === road.id) {
+      return false;
+    }
+    return (
+      Math.hypot(other.start.x - point.x, other.start.y - point.y) < 2 ||
+      Math.hypot(other.end.x - point.x, other.end.y - point.y) < 2
+    );
+  });
+}
+
+function carAlong(road, car) {
+  const len = Math.hypot(road.end.x - road.start.x, road.end.y - road.start.y) || 1;
+  let along = Math.max(0, Math.min(len, car.distance));
+  const inset = 42;
+  if (len <= inset * 2 + 4) {
+    return { along, len };
   }
+  if (along < inset && sharesRoadEnd(road, road.start)) {
+    along = inset;
+  }
+  if (len - along < inset && sharesRoadEnd(road, road.end)) {
+    along = len - inset;
+  }
+  return { along, len };
 }
 
 function drawWalker(color, swing) {
@@ -977,7 +1050,14 @@ function drawActors() {
     if (!road) {
       continue;
     }
-    const point = worldToScreen(carPoint(road, car), camera);
+    const travel = carAlong(road, car);
+    const point = worldToScreen(
+      {
+        x: road.start.x + (road.end.x - road.start.x) * (travel.along / travel.len),
+        y: road.start.y + (road.end.y - road.start.y) * (travel.along / travel.len),
+      },
+      camera
+    );
     const from = worldToScreen(road.start, camera);
     const to = worldToScreen(road.end, camera);
     ctx.save();
@@ -1047,8 +1127,8 @@ function draw(now = 0) {
   drawBuildings();
   drawTrees();
 
-  for (const road of state.roads) {
-    drawRoad(road.start, road.end);
+  for (const chain of roadChains(state.roads)) {
+    drawRoadPath(chain, COLOR_ROAD, false);
   }
   drawRoadMarkings();
 
@@ -1057,18 +1137,6 @@ function draw(now = 0) {
     drawRoadPath(previewPoints, COLOR_ROAD_PREVIEW, true);
     for (let i = 0; i < previewPoints.length - 1; i += 1) {
       drawCenterLine(previewPoints[i], previewPoints[i + 1], state.intersections);
-    }
-    const joints = previewJunctions(input.drag, state.roads);
-    for (const joint of joints) {
-      const point = worldToScreen(joint, camera);
-      ctx.fillStyle = COLOR_ROAD_PREVIEW;
-      ctx.beginPath();
-      ctx.arc(point.x, point.y, roadLineWidth(camera.zoom) * 0.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = COLOR_INTERSECTION;
-      ctx.beginPath();
-      ctx.arc(point.x, point.y, 4, 0, Math.PI * 2);
-      ctx.fill();
     }
   }
 
@@ -1094,7 +1162,6 @@ function draw(now = 0) {
   );
   drawActors();
   drawDecorationGhost();
-  drawIntersections();
   requestAnimationFrame(draw);
 }
 

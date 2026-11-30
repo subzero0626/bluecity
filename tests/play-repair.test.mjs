@@ -114,6 +114,7 @@ clearAll();
   drag = updateRoadDrag(drag, { x: 70, y: 70 });
   commitRoadDrag(drag);
   assert.ok(state.roads.length >= 2);
+  assert.equal(state.intersections.length, 0, "one stroke's corner is not a pile of intersections");
   assertCityClear("corner", 1);
   assertCityClear("corner-play", 1.8);
 }
@@ -152,7 +153,23 @@ clearAll();
   drag = updateRoadDrag(drag, { x: 50, y: 12 });
   const joined = commitRoadDrag(drag);
   assert.equal(joined.ok, true);
-  assert.ok(state.intersections.length > before, "an L end that reaches a road becomes an intersection");
+  assert.equal(state.intersections.length, before + 1, "a road that meets another counts as one intersection");
+}
+
+clearAll();
+
+{
+  addRoad({ x: 0, y: 0 }, { x: 0, y: 80 });
+  let drag = createRoadDrag({ x: 40, y: 78 });
+  drag = updateRoadDrag(drag, { x: 6, y: 78 });
+  const extended = commitRoadDrag(drag);
+  assert.equal(extended.ok, true);
+  const attached = state.roads.some(
+    (road) =>
+      (road.start.x === 0 && road.start.y === 80) || (road.end.x === 0 && road.end.y === 80)
+  );
+  assert.equal(attached, true, "a continuation snaps onto the existing endpoint");
+  assert.equal(state.intersections.length, 1);
 }
 
 clearAll();
@@ -165,8 +182,12 @@ clearAll();
 
 {
   const life = createLife();
-  const homes = [{ id: "h", type: "house", center: { x: 0, y: 0 }, w: 12, h: 10 }];
+  const homes = [
+    { id: "h", type: "house", center: { x: 0, y: 0 }, w: 12, h: 10 },
+    { id: "h2", type: "house", center: { x: 30, y: 0 }, w: 12, h: 10 },
+  ];
   stepLife(life, [], homes, 0);
+  assert.equal(life.people.length, 1, "one person walks beside the houses");
   const person = life.people[0];
   assert.ok(person.span >= 40, "the walk beside a house is long enough to see");
   stepLife(life, [], homes, 0.5);
@@ -177,6 +198,10 @@ clearAll();
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 const placeFn = main.slice(main.indexOf("function placeAt"), main.indexOf("function moveAt"));
 assert.match(placeFn, /resetDecorateTool\(false\)/);
+assert.match(main, /function roadChains/);
+assert.match(main, /function carAlong/);
+assert.match(main, /fillRect\(-r \* 0\.7, r \* 0\.22, r \* 1\.4, r \* 0\.28\)/);
+assert.ok((getDecorationSpec("statue").drawScale || 1) >= 2);
 assert.match(main, /function drawHouse/);
 assert.match(main, /const peak = \[0, -wall - roof\]/);
 assert.match(main, /function drawPine/);

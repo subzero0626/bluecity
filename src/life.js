@@ -42,7 +42,7 @@ export function stepLife(life, roads, buildings, dt) {
     }
   }
 
-  const homes = (buildings ?? []).filter((building) => building.type === "house").slice(0, 8);
+  const homes = (buildings ?? []).filter((building) => building.type === "house").slice(0, 1);
   const homeIds = new Set(homes.map((building) => building.id));
   life.people = life.people.filter((person) => homeIds.has(person.buildingId));
   for (const home of homes) {

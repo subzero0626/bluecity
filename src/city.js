@@ -73,6 +73,35 @@ function splitRoadAtPoint(road, point) {
   }
 }
 
+function leavesFrom(road, point) {
+  if (distance(road.start, point) <= distance(road.end, point)) {
+    return { x: road.end.x - road.start.x, y: road.end.y - road.start.y };
+  }
+  return { x: road.start.x - road.end.x, y: road.start.y - road.end.y };
+}
+
+function meetingDegrees(a, b, point) {
+  const da = leavesFrom(a, point);
+  const db = leavesFrom(b, point);
+  const la = Math.hypot(da.x, da.y) || 1;
+  const lb = Math.hypot(db.x, db.y) || 1;
+  const dot = Math.max(-1, Math.min(1, (da.x * db.x + da.y * db.y) / (la * lb)));
+  return (Math.acos(dot) * 180) / Math.PI;
+}
+
+function countsAsJunction(a, b, point) {
+  const aEnd = distance(a.start, point) <= 1.5 || distance(a.end, point) <= 1.5;
+  const bEnd = distance(b.start, point) <= 1.5 || distance(b.end, point) <= 1.5;
+  if (!aEnd || !bEnd) {
+    return true;
+  }
+  if (a.strokeId != null && a.strokeId === b.strokeId) {
+    return false;
+  }
+  const turn = meetingDegrees(a, b, point);
+  return turn >= 25 && turn <= 155;
+}
+
 function recomputeIntersections() {
   state.intersections.length = 0;
   const roadsSnapshot = [...state.roads];
@@ -81,7 +110,7 @@ function recomputeIntersections() {
       const a = roadsSnapshot[i];
       const b = roadsSnapshot[j];
       const p = segmentIntersection(a.start, a.end, b.start, b.end);
-      if (!p) {
+      if (!p || !countsAsJunction(a, b, p)) {
         continue;
       }
       addIntersection(p, [a.id, b.id]);
@@ -124,6 +153,21 @@ function closestPointOnSegment(point, a, b) {
   return { x: a.x + abx * t, y: a.y + aby * t };
 }
 
+function snapToVertex(point, roads) {
+  let best = null;
+  let bestDist = 18;
+  for (const road of roads) {
+    for (const end of [road.start, road.end]) {
+      const dist = distance(point, end);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        best = { x: end.x, y: end.y };
+      }
+    }
+  }
+  return best;
+}
+
 function snapEndpoint(point, roads) {
   let best = null;
   let bestDist = JOIN_REACH;
@@ -142,7 +186,7 @@ function snapPolylineEnds(points, roads) {
     return;
   }
   for (const index of [0, points.length - 1]) {
-    const snapped = snapEndpoint(points[index], roads);
+    const snapped = snapToVertex(points[index], roads) || snapEndpoint(points[index], roads);
     if (!snapped) {
       continue;
     }
@@ -245,6 +289,7 @@ export function addRoad(start, end) {
     id: nextId("road"),
     start: { ...start },
     end: { ...end },
+    strokeId: state.roadStrokes + 1,
   };
   state.roads.push(road);
   recordRoadStroke();
@@ -271,11 +316,13 @@ export function commitRoadDrag(drag) {
   }
 
   const created = [];
+  const strokeId = state.roadStrokes + 1;
   for (const [start, end] of parts) {
     const road = {
       id: nextId("road"),
       start: { ...start },
       end: { ...end },
+      strokeId,
     };
     state.roads.push(road);
     created.push(road);
