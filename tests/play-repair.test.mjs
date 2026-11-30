@@ -19,7 +19,7 @@ globalThis.localStorage = {
 
 const { resetState, state } = await import("../src/state.js");
 const { acceptOffer, dismissOffer } = await import("../src/collect.js");
-const { addRoad, commitRoadDrag } = await import("../src/city.js");
+const { addRoad, commitRoadDrag, previewRoadPoints } = await import("../src/city.js");
 const { beginPlacement, commitPlacement, getDecorationSpec, placementBlockReason } = await import(
   "../src/decorations.js"
 );
@@ -214,6 +214,67 @@ assert.match(main, /function drawWalker/);
 assert.match(main, /arc\(0, -16, 4\.4, 0, Math\.PI \* 2\)/);
 assert.match(main, /person\.along \* camera\.zoom/);
 assert.match(main, /person\.along \* 1\.4/);
+assert.match(main, /base\.y \+ 18/);
+assert.doesNotMatch(main, /sideY \* step/);
+assert.match(main, /previewRoadPoints\(input\.drag, state\.roads\)/);
+assert.match(main, /function drawParkTrees/);
+assert.doesNotMatch(main, /arc\(-r \* 0\.32/);
+
+clearAll();
+
+{
+  addRoad({ x: 0, y: 0 }, { x: 160, y: 0 });
+  const before = state.roads.map((road) => ({
+    x1: road.start.x,
+    y1: road.start.y,
+    x2: road.end.x,
+    y2: road.end.y,
+  }));
+  let drag = createRoadDrag({ x: 40, y: 22 });
+  drag = updateRoadDrag(drag, { x: 50, y: 24 });
+  assert.equal(previewRoadPoints(drag, state.roads).length, 0);
+  const missed = commitRoadDrag(drag);
+  assert.equal(missed.ok, false);
+  assert.equal(missed.reason, "short");
+  assert.equal(state.roads.length, before.length, "a short bar must not become another road");
+
+  drag = createRoadDrag({ x: 30, y: 36 });
+  drag = updateRoadDrag(drag, { x: 90, y: 36 });
+  assert.equal(previewRoadPoints(drag, state.roads).length, 0);
+  const island = commitRoadDrag(drag);
+  assert.equal(island.ok, false);
+  assert.equal(island.reason, "detached");
+  assert.equal(state.roads.length, before.length, "a stroke off the main road is not placed");
+  assert.deepEqual(
+    state.roads.map((road) => ({
+      x1: road.start.x,
+      y1: road.start.y,
+      x2: road.end.x,
+      y2: road.end.y,
+    })),
+    before
+  );
+}
+
+clearAll();
+
+{
+  addRoad({ x: 0, y: 0 }, { x: 120, y: 0 });
+  let drag = createRoadDrag({ x: 50, y: 48 });
+  drag = updateRoadDrag(drag, { x: 50, y: 12 });
+  const preview = previewRoadPoints(drag, state.roads);
+  const strokeBefore = state.roadStrokes;
+  const joined = commitRoadDrag(drag);
+  assert.equal(joined.ok, true);
+  const created = state.roads.filter((road) => road.strokeId === strokeBefore + 1);
+  assert.equal(created.length, preview.length - 1);
+  created.forEach((road, index) => {
+    assert.equal(road.start.x, preview[index].x);
+    assert.equal(road.start.y, preview[index].y);
+    assert.equal(road.end.x, preview[index + 1].x);
+    assert.equal(road.end.y, preview[index + 1].y);
+  });
+}
 assert.match(main, /input\.drawingRoad && input\.drag && screenDistance\(decorate\.pointerStart, screen\) < 14/);
 assert.match(main, /dismissOffer\(\)/);
 assert.match(main, /offer-icon/);

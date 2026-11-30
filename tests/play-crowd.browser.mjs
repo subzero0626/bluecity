@@ -77,7 +77,7 @@ await drag(860, 180, 860, 372);
 const joined = await page.$eval("#metricIntersections", (node) => node.textContent);
 assert.match(joined, /^[1-9]/, joined);
 
-await drag(700, 560, 1080, 620);
+await drag(760, 400, 760, 620);
 const offerOpen = await page.$eval("#offerModal", (node) => !node.hidden);
 assert.equal(offerOpen, true);
 await page.keyboard.press("Escape");

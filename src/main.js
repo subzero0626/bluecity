@@ -1,5 +1,5 @@
 import { bridgeFootprints, bridgeLocal, paintBridge } from "./bridge-visual.js";
-import { commitRoadDrag, eraseRoad, ROAD_RULES, roadAt } from "./city.js";
+import { commitRoadDrag, eraseRoad, previewRoadPoints, ROAD_RULES, roadAt } from "./city.js";
 import { acceptOffer, dismissOffer, offerChoices } from "./collect.js";
 import {
   beginPlacement,
@@ -16,12 +16,7 @@ import { screenToWorld, worldToScreen } from "./geometry.js";
 import { createLife, stepLife } from "./life.js";
 import { centerDashes, crosswalksFor, insetFor, MARKINGS } from "./markings.js";
 import { boxesOverlap, layoutTrees, treeBox } from "./placement.js";
-import {
-  createRoadDrag,
-  finalizeDragPoints,
-  roadLineWidth,
-  updateRoadDrag,
-} from "./road-drag.js";
+import { createRoadDrag, roadLineWidth, updateRoadDrag } from "./road-drag.js";
 import {
   advanceGoalStage,
   canUndo,
@@ -771,6 +766,52 @@ function drawBuildings() {
   }
 }
 
+function drawParkGround(r, spec) {
+  ctx.fillStyle = "#2f6e3a";
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.16, r * 0.95, r * 0.32, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = spec.color;
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.06, r * 0.08, r * 0.62, r * 0.2, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#b7e2a8";
+  ctx.lineWidth = Math.max(1.6, r * 0.055);
+  ctx.lineCap = "round";
+  for (const t of [-0.55, -0.28, 0.02, 0.28, 0.52]) {
+    ctx.beginPath();
+    ctx.moveTo(t * r, r * 0.2);
+    ctx.quadraticCurveTo(t * r + r * 0.08, r * 0.02, t * r + r * 0.02, -r * 0.16);
+    ctx.stroke();
+  }
+}
+
+function drawParkTrees(r) {
+  ctx.save();
+  ctx.translate(-r * 0.28, -r * 0.04);
+  drawPine(r * 0.72);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(r * 0.3, r * 0.08);
+  drawPine(r * 0.5);
+  ctx.restore();
+}
+
+function drawParkCanopy() {
+  const spec = getDecorationSpec("park");
+  const radius = spec?.radius || 16;
+  for (const deco of state.decorations) {
+    if (deco.kind !== "park" || deco.id === decorate.movingId) {
+      continue;
+    }
+    const center = worldToScreen(deco.center, camera);
+    ctx.save();
+    ctx.translate(center.x, center.y);
+    drawParkTrees(radius * camera.zoom);
+    ctx.restore();
+  }
+}
+
 function drawOneDecoration(deco, alpha, invalid) {
   const spec = getDecorationSpec(deco.kind) || {
     radius: deco.radius || 8,
@@ -787,15 +828,10 @@ function drawOneDecoration(deco, alpha, invalid) {
   ctx.globalAlpha = alpha;
 
   if (deco.kind === "park") {
-    ctx.fillStyle = fillPatternOrColor(textures.park, spec.color);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r, r * 0.52, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = spec.accent;
-    ctx.beginPath();
-    ctx.arc(-r * 0.32, -r * 0.02, r * 0.16, 0, Math.PI * 2);
-    ctx.arc(r * 0.28, r * 0.08, r * 0.12, 0, Math.PI * 2);
-    ctx.fill();
+    drawParkGround(r, spec);
+    if (alpha < 1) {
+      drawParkTrees(r);
+    }
   } else if (deco.kind === "plaza" || deco.kind === "lake") {
     ctx.fillStyle = spec.color;
     ctx.beginPath();
@@ -1105,10 +1141,7 @@ function drawActors() {
       continue;
     }
     const base = worldToScreen(building.center, camera);
-    let sideX = 1;
-    let sideY = 0;
-    let awayX = 0;
-    let awayY = 1;
+    let awayX = 1;
     let nearest = Infinity;
     for (const road of state.roads) {
       const from = worldToScreen(road.start, camera);
@@ -1117,21 +1150,15 @@ function drawActors() {
       const gap = Math.hypot(mid.x - base.x, mid.y - base.y);
       if (gap < nearest) {
         nearest = gap;
-        const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
-        sideX = (to.x - from.x) / len;
-        sideY = (to.y - from.y) / len;
         awayX = base.x - mid.x;
-        awayY = base.y - mid.y;
       }
     }
-    const awayLen = Math.hypot(awayX, awayY) || 1;
-    const step = person.along * camera.zoom;
+    const horiz = awayX < 0 ? -1 : 1;
+    const roofHalf = building.w * 0.66 * camera.zoom;
+    const pace = Math.max(0, Math.min(72, (person.along * camera.zoom + 40) * 0.9));
     const swing = Math.sin(person.along * 1.4) * 4;
     ctx.save();
-    ctx.translate(
-      base.x + sideX * step + (awayX / awayLen) * 26,
-      base.y + sideY * step + (awayY / awayLen) * 26
-    );
+    ctx.translate(base.x + horiz * (roofHalf + 18 + pace), base.y + 18);
     drawWalker(person.color, swing);
     ctx.restore();
   }
@@ -1152,12 +1179,15 @@ function draw(now = 0) {
     drawRoadPath(chain, COLOR_ROAD, false);
   }
   drawRoadMarkings();
+  drawParkCanopy();
 
   if (input.drawingRoad && input.drag) {
-    const previewPoints = finalizeDragPoints(input.drag);
-    drawRoadPath(previewPoints, COLOR_ROAD_PREVIEW, true);
-    for (let i = 0; i < previewPoints.length - 1; i += 1) {
-      drawCenterLine(previewPoints[i], previewPoints[i + 1], state.intersections);
+    const previewPoints = previewRoadPoints(input.drag, state.roads);
+    if (previewPoints.length >= 2) {
+      drawRoadPath(previewPoints, COLOR_ROAD_PREVIEW, true);
+      for (let i = 0; i < previewPoints.length - 1; i += 1) {
+        drawCenterLine(previewPoints[i], previewPoints[i + 1], state.intersections);
+      }
     }
   }
 
@@ -1532,9 +1562,15 @@ window.addEventListener("mouseup", (event) => {
   const result = commitRoadDrag(input.drag);
   if (!result.ok) {
     dropLastHistory();
-    const msg = `도로 길이가 너무 짧습니다. (최소 ${ROAD_RULES.minLength}, 스냅 ${ROAD_RULES.snapDeg}°)`;
-    setStatus(msg, "err");
-    showToast("도로 생성 실패 · 너무 짧음", "err");
+    if (result.reason === "detached") {
+      const msg = "기존 길과 떨어진 도로는 만들지 않습니다.";
+      setStatus(msg, "info");
+      showToast("기존 길에 이어 그리세요", "info");
+    } else {
+      const msg = `도로 길이가 너무 짧습니다. (최소 ${ROAD_RULES.minLength}, 스냅 ${ROAD_RULES.snapDeg}°)`;
+      setStatus(msg, "err");
+      showToast("도로 생성 실패 · 너무 짧음", "err");
+    }
   } else if (result.buildingsAdded > 0) {
     const msg = `도로 생성 · 건물 ${result.buildingsAdded}개 자동 배치`;
     setStatus(msg, "ok");

@@ -23,7 +23,6 @@ export const ROAD_RULES = {
 
 const BUILDING_GAP = 96;
 const BUILDINGS_PER_STROKE = 3;
-const JOIN_REACH = 28;
 
 function chooseBuildingType(index) {
   return BUILDING_TYPES[index % BUILDING_TYPES.length];
@@ -153,13 +152,19 @@ function closestPointOnSegment(point, a, b) {
   return { x: a.x + abx * t, y: a.y + aby * t };
 }
 
-function snapToVertex(point, roads) {
+const SNAP_LIMIT = 26;
+
+function alreadyJoined(point, roads) {
+  return roads.some((road) => pointToSegmentDistance(point, road.start, road.end) <= 0.4);
+}
+
+function nearestVertex(point, roads, limit) {
   let best = null;
-  let bestDist = 18;
+  let bestDist = limit;
   for (const road of roads) {
     for (const end of [road.start, road.end]) {
       const dist = distance(point, end);
-      if (dist <= bestDist) {
+      if (dist > 0.4 && dist <= bestDist) {
         bestDist = dist;
         best = { x: end.x, y: end.y };
       }
@@ -168,9 +173,9 @@ function snapToVertex(point, roads) {
   return best;
 }
 
-function snapEndpoint(point, roads) {
+function nearestOnRoad(point, roads, limit) {
   let best = null;
-  let bestDist = JOIN_REACH;
+  let bestDist = limit;
   for (const road of roads) {
     const dist = pointToSegmentDistance(point, road.start, road.end);
     if (dist > 0.4 && dist <= bestDist) {
@@ -181,12 +186,31 @@ function snapEndpoint(point, roads) {
   return best;
 }
 
+function snapStaysOnStroke(origin, point, snapped) {
+  const vx = point.x - origin.x;
+  const vy = point.y - origin.y;
+  const len = Math.hypot(vx, vy) || 1;
+  const sx = snapped.x - origin.x;
+  const sy = snapped.y - origin.y;
+  const along = (sx * vx + sy * vy) / len;
+  const cross = Math.abs(sx * vy - sy * vx) / len;
+  return along >= len - 1 && cross <= 8 && distance(point, snapped) <= SNAP_LIMIT;
+}
+
 function snapPolylineEnds(points, roads) {
   if (points.length < 2 || roads.length === 0) {
     return;
   }
   for (const index of [0, points.length - 1]) {
-    const snapped = snapToVertex(points[index], roads) || snapEndpoint(points[index], roads);
+    if (alreadyJoined(points[index], roads)) {
+      continue;
+    }
+    const origin = points[index === 0 ? 1 : points.length - 2];
+    const vertex = nearestVertex(points[index], roads, SNAP_LIMIT);
+    const onRoad = nearestOnRoad(points[index], roads, SNAP_LIMIT);
+    const snapped =
+      (vertex && snapStaysOnStroke(origin, points[index], vertex) && vertex) ||
+      (onRoad && snapStaysOnStroke(origin, points[index], onRoad) && onRoad);
     if (!snapped) {
       continue;
     }
@@ -197,12 +221,65 @@ function snapPolylineEnds(points, roads) {
       }
       const before = distance(points[pointIndex - 1], points[pointIndex]);
       const after = distance(next[pointIndex - 1], next[pointIndex]);
-      return before < ROAD_RULES.minLength || after >= ROAD_RULES.minLength;
+      return (
+        before < ROAD_RULES.minLength ||
+        (after >= ROAD_RULES.minLength && after <= before + SNAP_LIMIT)
+      );
     });
     if (keepsLength) {
       points[index] = snapped;
     }
   }
+}
+
+export function previewRoadPoints(drag, roads = []) {
+  const points = finalizeDragPoints(drag);
+  if (points.length < 2) {
+    return [];
+  }
+  let longEnough = false;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    if (distance(points[i], points[i + 1]) >= ROAD_RULES.minLength) {
+      longEnough = true;
+      break;
+    }
+  }
+  if (!longEnough) {
+    return [];
+  }
+
+  snapPolylineEnds(points, roads);
+  const kept = [points[0]];
+  for (let i = 0; i < points.length - 1; i += 1) {
+    if (distance(points[i], points[i + 1]) < ROAD_RULES.minLength) {
+      break;
+    }
+    kept.push(points[i + 1]);
+  }
+  if (kept.length < 2) {
+    return [];
+  }
+  if (roads.length > 0 && !chainTouches(kept, roads)) {
+    return [];
+  }
+  return kept;
+}
+
+function chainTouches(points, roads) {
+  for (let i = 0; i < points.length - 1; i += 1) {
+    for (const road of roads) {
+      if (segmentIntersection(points[i], points[i + 1], road.start, road.end)) {
+        return true;
+      }
+      if (pointToSegmentDistance(points[i], road.start, road.end) <= 1.5) {
+        return true;
+      }
+      if (pointToSegmentDistance(points[i + 1], road.start, road.end) <= 1.5) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 function spawnBuildingsForRoad(road, limit) {
@@ -303,16 +380,17 @@ export function addRoad(start, end) {
 }
 
 export function commitRoadDrag(drag) {
-  const points = finalizeDragPoints(drag);
-  snapPolylineEnds(points, state.roads);
+  const raw = finalizeDragPoints(drag);
+  const points = previewRoadPoints(drag, state.roads);
+  if (points.length < 2) {
+    const longEnough = raw.some((point, index) => {
+      return index > 0 && distance(raw[index - 1], point) >= ROAD_RULES.minLength;
+    });
+    return { ok: false, buildingsAdded: 0, reason: longEnough ? "detached" : "short" };
+  }
   const parts = [];
   for (let i = 0; i < points.length - 1; i += 1) {
-    if (distance(points[i], points[i + 1]) >= ROAD_RULES.minLength) {
-      parts.push([points[i], points[i + 1]]);
-    }
-  }
-  if (parts.length === 0) {
-    return { ok: false, buildingsAdded: 0 };
+    parts.push([points[i], points[i + 1]]);
   }
 
   const created = [];
