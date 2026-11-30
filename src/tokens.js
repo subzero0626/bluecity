@@ -61,7 +61,36 @@ export const SIZE_TREE_CROWN = CELL_L * 0.18;
 export const ANGLE_STEP_DEG = 45;
 export const MIN_CELLS = 1;
 export const MAX_CELLS = 3;
-export const CONNECT_RADIUS = CELL_L * 0.55;
+/** --attach-hit-pad 0.2L — end/edge join snap radius */
+export const ATTACH_HIT_PAD = CELL_L * 0.2;
+export const CONNECT_RADIUS = ATTACH_HIT_PAD;
+
+/**
+ * Hit pads (design-tokens «히트 영역 · 패딩»).
+ * Road/building pads are world units; HUD pad is CSS px.
+ */
+export const hit = {
+  roadPad: CELL_L * 0.15,
+  buildingPad: CELL_L * 0.08,
+  hudPaddingPx: 10,
+  gapMinPx: 8,
+};
+/** Visual half-width + --hit-road-pad — pick radius to ribbon centerline. */
+export const ROAD_HIT_RADIUS = ROAD_WIDTH * 0.5 + hit.roadPad;
+/** Footprint half + --hit-building-pad. */
+export const BUILDING_HIT_RADIUS = HOUSE_FOOTPRINT * 0.5 + hit.buildingPad;
+
+/** Cursor CSS names (values live in styles.css). */
+export const cursors = {
+  draw: "crosshair",
+  drawActive: "crosshair",
+  pan: "grab",
+  panActive: "grabbing",
+  deny: "not-allowed",
+  erase: "not-allowed",
+  select: "default",
+  hud: "pointer",
+};
 
 /**
  * Road edge / cap / seam (design-tokens «edge · 캡 이음매»).
