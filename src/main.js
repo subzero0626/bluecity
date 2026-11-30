@@ -753,6 +753,18 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.fill();
     ctx.fillStyle = spec.base || "#6e6256";
     ctx.fillRect(-r * 0.42, r * 0.22, r * 0.84, r * 0.12);
+  } else if (deco.kind === "hall") {
+    ctx.fillStyle = spec.base || "#8d7562";
+    ctx.fillRect(-r * 0.86, r * 0.02, r * 1.72, r * 0.16);
+    ctx.fillStyle = spec.color;
+    ctx.fillRect(-r * 0.72, -r * 0.28, r * 1.44, r * 0.32);
+    ctx.fillStyle = spec.roof || "#c4564a";
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.26, -r * 0.28);
+    ctx.lineTo(0, -r * 0.78);
+    ctx.lineTo(r * 0.26, -r * 0.28);
+    ctx.closePath();
+    ctx.fill();
   } else if (deco.kind === "fountain") {
     ctx.fillStyle = spec.stone;
     ctx.beginPath();
@@ -913,7 +925,8 @@ function draw(now = 0) {
     "tunnel",
     "overpass",
     "lookout",
-    "fair"
+    "fair",
+    "hall"
   );
   drawActors();
   drawDecorationGhost();
@@ -1062,6 +1075,7 @@ function placeAt(world) {
   const spec = getDecorationSpec(result.decoration.kind);
   setStatus(`${spec.label} 배치`, "ok");
   showToast(`${spec.label} 배치`, "ok");
+  input.hoverWorld = null;
   refreshHud();
 }
 
