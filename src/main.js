@@ -1,3 +1,4 @@
+import { bridgeFootprints, bridgeLocal, paintBridge } from "./bridge-visual.js";
 import { commitRoadDrag, eraseRoad, ROAD_RULES, roadAt } from "./city.js";
 import { acceptOffer, offerChoices } from "./collect.js";
 import {
@@ -14,7 +15,7 @@ import {
 import { screenToWorld, worldToScreen } from "./geometry.js";
 import { carPoint, createLife, personPoint, stepLife } from "./life.js";
 import { centerDashes, crosswalksFor, insetFor, MARKINGS } from "./markings.js";
-import { layoutTrees } from "./placement.js";
+import { boxesOverlap, layoutTrees, treeBox } from "./placement.js";
 import {
   createRoadDrag,
   finalizeDragPoints,
@@ -356,20 +357,14 @@ function paintOfferIcon(canvas, spec) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
   ctx.translate(canvas.width / 2, canvas.height / 2 + 6);
-  const r = spec.kind === "bridge" ? 18 : 12;
   if (spec.kind === "bridge") {
-    ctx.strokeStyle = spec.cable || "#5c6570";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.92, -r * 0.35);
-    ctx.quadraticCurveTo(0, r * 0.15, r * 0.92, -r * 0.35);
-    ctx.stroke();
-    ctx.fillStyle = spec.tower || "#8d8a84";
-    ctx.fillRect(-r, -r * 0.5, 3, r * 0.85);
-    ctx.fillRect(r - 3, -r * 0.5, 3, r * 0.85);
-    ctx.fillStyle = spec.color;
-    ctx.fillRect(-r, r * 0.05, r * 2, 4);
+    const layout = bridgeLocal(spec, 1, 0);
+    const fit = Math.min(36 / (layout.towerTop + layout.towerW), 38 / layout.halfSpan);
+    ctx.scale(fit, fit);
+    ctx.translate(0, layout.towerTop * 0.35);
+    paintBridge(ctx, layout, spec);
   } else {
+    const r = 12;
     ctx.fillStyle = spec.color || "#c4b8a5";
     ctx.beginPath();
     ctx.ellipse(0, 0, r, r * 0.55, 0, 0, Math.PI * 2);
@@ -614,9 +609,28 @@ function drawTreeAt(center) {
   ctx.restore();
 }
 
+function treeBlockedByBridge(center) {
+  const box = treeBox(center, camera.zoom);
+  return state.decorations.some((deco) => {
+    if (deco.kind !== "bridge") {
+      return false;
+    }
+    const spec = getDecorationSpec(deco.kind);
+    if (!spec) {
+      return false;
+    }
+    return bridgeFootprints(deco.center, spec, state.roads, camera.zoom).some((foot) =>
+      boxesOverlap(box, foot, 2)
+    );
+  });
+}
+
 function drawTrees() {
   const trees = layoutTrees(state.buildings, state.roads, camera.zoom);
   for (const tree of trees) {
+    if (treeBlockedByBridge(tree.center)) {
+      continue;
+    }
     drawTreeAt(worldToScreen(tree.center, camera));
   }
 }
@@ -715,17 +729,8 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.ellipse(0, r * 0.16, r * 0.7, r * 0.3, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (deco.kind === "bridge") {
-    ctx.strokeStyle = spec.cable || "#5c6570";
-    ctx.lineWidth = Math.max(1.5, r * 0.06);
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.92, -r * 0.48);
-    ctx.quadraticCurveTo(0, r * 0.2, r * 0.92, -r * 0.48);
-    ctx.stroke();
-    ctx.fillStyle = spec.tower || "#8d8a84";
-    ctx.fillRect(-r * 0.98, -r * 0.62, r * 0.12, r * 1.05);
-    ctx.fillRect(r * 0.86, -r * 0.62, r * 0.12, r * 1.05);
-    ctx.fillStyle = spec.color;
-    ctx.fillRect(-r * 0.98, r * 0.08, r * 1.96, r * 0.16);
+    const layout = bridgeLocal(spec, camera.zoom, 0);
+    paintBridge(ctx, layout, spec);
   } else if (deco.kind === "tunnel") {
     ctx.fillStyle = spec.color;
     ctx.beginPath();

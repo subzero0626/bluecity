@@ -103,10 +103,19 @@ export function pointBeside(anchor, tangent, side, pixels, zoom = 1) {
   );
 }
 
-export function findBuildingCenter(anchor, tangent, type, roads, buildings, preferredSide, zoom = 1.8) {
+export function findBuildingCenter(
+  anchor,
+  tangent,
+  type,
+  roads,
+  buildings,
+  preferredSide,
+  zoom = 1.8,
+  forbidden = []
+) {
   const sides = [preferredSide, -preferredSide];
   for (const side of sides) {
-    for (let pixels = 8; pixels <= 180; pixels += 3) {
+    for (let pixels = 8; pixels <= 420; pixels += 3) {
       const center = pointBeside(anchor, tangent, side, pixels, zoom);
       const box = buildingBox(center, type.w, type.h, zoom);
       const tight = buildingBox(center, type.w, type.h, 1);
@@ -117,6 +126,13 @@ export function findBuildingCenter(anchor, tangent, type, roads, buildings, pref
         boxesOverlap(box, buildingBox(building.center, building.w, building.h, zoom), 6)
       );
       if (overlaps) {
+        continue;
+      }
+      const hitsBridge = forbidden.some((ban) => {
+        const candidate = buildingBox(center, type.w, type.h, ban.zoom);
+        return ban.boxes.some((foot) => boxesOverlap(candidate, foot, 4));
+      });
+      if (hitsBridge) {
         continue;
       }
       return center;

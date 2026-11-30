@@ -18,7 +18,7 @@ export const UNLOCKABLES = [
     kind: "bridge",
     label: "현수교",
     radius: 12,
-    drawScale: 2.6,
+    drawScale: 3.6,
     color: "#c4b8a5",
     tower: "#8d8a84",
     cable: "#5c6570",
