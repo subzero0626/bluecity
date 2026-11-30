@@ -16,6 +16,7 @@
   --building-mix-base: 0.7;
   --building-mix-point-a: 0.18;
   --building-mix-point-b: 0.12;
+  --building-mix-run-max: 2;
 
   --density-house-gap-min: 0.75;
   --density-house-road-clear: 0.25;

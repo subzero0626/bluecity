@@ -14,14 +14,19 @@ import {
 
 const H = HOUSE_FOOTPRINT;
 
-/** Solid-color house: box + roof prism. Point blues per mix. */
+/**
+ * Solid-color house: box + roof prism.
+ * Body and roof share one face color (base / point-a / point-b).
+ * No palette-outside hues; cars stay on --color-car.
+ */
 export function makeHouse() {
   const group = new THREE.Group();
   const w = H;
   const d = H * 0.78;
   // --size-house-height 0.35L
   const h = CELL_L * 0.35;
-  const mat = propMat(pickBuildingColor());
+  const face = pickBuildingColor();
+  const mat = propMat(face);
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   body.position.y = h / 2;
@@ -33,6 +38,7 @@ export function makeHouse() {
   group.add(roof);
 
   group.userData.kind = "house";
+  group.userData.buildingColor = face;
   group.userData.radius = Math.hypot(w, d) * 0.55;
   return group;
 }

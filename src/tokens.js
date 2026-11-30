@@ -25,12 +25,20 @@ export const tokens = {
   park: 0xd8e4f0,
 };
 
-/** Mix weights for building face colors (design A). */
+/**
+ * Mix weights for building face colors (design A).
+ * --building-mix-run-max: same point color streak ≤ 2.
+ */
 export const buildingMix = {
   base: 0.7,
   pointA: 0.18,
   pointB: 0.12,
+  runMax: 2,
 };
+
+/** Streak state for adjacent re-roll (same point ≤ runMax). */
+let _mixLastKey = "base";
+let _mixRun = 0;
 
 /** Orthogonal cell L — house reads clearly shorter than one cell. */
 export const CELL_L = 4.375;
@@ -185,10 +193,46 @@ export const copy = {
   cameraHint: "휠로 확대·축소, 우클릭으로 이동",
 };
 
-/** Pick a building face color by mix weights. */
+/**
+ * Pick building face color: base 70% · point-a 18% · point-b 12%.
+ * Same point key may not run longer than --building-mix-run-max (2).
+ * Roof must use the same return value (caller shares one mat).
+ */
 export function pickBuildingColor() {
-  const r = Math.random();
-  if (r < buildingMix.base) return tokens.building;
-  if (r < buildingMix.base + buildingMix.pointA) return tokens.buildingPointA;
-  return tokens.buildingPointB;
+  let key = "base";
+  let color = tokens.building;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const r = Math.random();
+    if (r < buildingMix.base) {
+      key = "base";
+      color = tokens.building;
+    } else if (r < buildingMix.base + buildingMix.pointA) {
+      key = "pointA";
+      color = tokens.buildingPointA;
+    } else {
+      key = "pointB";
+      color = tokens.buildingPointB;
+    }
+    // Only constrain point streaks — base may cluster freely.
+    if (
+      key !== "base" &&
+      key === _mixLastKey &&
+      _mixRun >= buildingMix.runMax
+    ) {
+      continue;
+    }
+    break;
+  }
+  if (key === _mixLastKey) _mixRun += 1;
+  else {
+    _mixLastKey = key;
+    _mixRun = 1;
+  }
+  return color;
+}
+
+/** Call when wiping the city (load/clear) so streaks don't leak across maps. */
+export function resetBuildingMixRun() {
+  _mixLastKey = "base";
+  _mixRun = 0;
 }
