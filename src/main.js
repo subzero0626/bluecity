@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CarSystem } from "./cars.js";
 import { mapMat } from "./materials.js";
 import { damp } from "./motion.js";
+import { createPanController } from "./pan-camera.js";
 import { PropPlacer } from "./props.js";
 import { RoadNetwork } from "./roads.js";
 import { resolveStrokeStart, snapSegmentWithConnect } from "./snap.js";
@@ -34,8 +35,10 @@ const camera = new THREE.OrthographicCamera(
   0.1,
   200
 );
-camera.position.set(14, 17, 14);
-camera.lookAt(0, 0, 0);
+const lookAt = new THREE.Vector3(0, 0, 0);
+const camOffset = new THREE.Vector3(14, 17, 14);
+camera.position.copy(lookAt).add(camOffset);
+camera.lookAt(lookAt);
 
 const ambient = new THREE.AmbientLight(0xffffff, 1.0);
 const sun = new THREE.DirectionalLight(0xffffff, 0.22);
@@ -106,7 +109,30 @@ function worldFromEvent(e) {
   return null;
 }
 
+function translateCameraXZ(dx, dz) {
+  lookAt.x += dx;
+  lookAt.z += dz;
+  camera.position.set(
+    lookAt.x + camOffset.x,
+    lookAt.y + camOffset.y,
+    lookAt.z + camOffset.z
+  );
+  camera.lookAt(lookAt);
+}
+
+const pan = createPanController({
+  worldFromEvent,
+  translateXZ: translateCameraXZ,
+});
+
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
 canvas.addEventListener("pointerdown", (e) => {
+  if (pan.onPointerDown(e)) {
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
+  if (e.button !== 0) return;
   const p = worldFromEvent(e);
   if (!p) return;
   const resolved = resolveStrokeStart(p, roads.segments);
@@ -118,6 +144,7 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 
 canvas.addEventListener("pointermove", (e) => {
+  if (pan.onPointerMove(e)) return;
   if (!drawing || !start) return;
   const p = worldFromEvent(e);
   if (!p) return;
@@ -126,6 +153,10 @@ canvas.addEventListener("pointermove", (e) => {
 });
 
 canvas.addEventListener("pointerup", (e) => {
+  if (pan.active) {
+    pan.onPointerUp(e);
+    return;
+  }
   if (!drawing) return;
   drawing = false;
   const p = worldFromEvent(e) || (lastSnapped && lastSnapped.end);
@@ -143,6 +174,7 @@ canvas.addEventListener("pointerup", (e) => {
 });
 
 canvas.addEventListener("pointercancel", () => {
+  pan.cancel();
   drawing = false;
   start = null;
   lastSnapped = null;
@@ -180,6 +212,7 @@ function frame(now) {
   prev = now;
   frustum = damp(frustum, frustumTarget, motion.zoomHalfLifeMs, dt);
   applyFrustum();
+  pan.update(dt);
   roads.update(dt);
   cars.update(dt, roads);
   renderer.render(scene, camera);
