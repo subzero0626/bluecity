@@ -4,7 +4,7 @@ import { midpoint } from "./snap.js";
 import { motion, ROAD_WIDTH, tokens } from "./tokens.js";
 
 const ROAD_Y = 0.03;
-const EDGE_PAD = 0.12;
+const EDGE_PAD = 0.1;
 
 export class RoadNetwork {
   constructor(scene) {
@@ -16,21 +16,17 @@ export class RoadNetwork {
     this.preview = new THREE.Group();
     this.preview.visible = false;
     this.group.add(this.preview);
-    this._previewLen = -1;
 
     this._pops = [];
   }
 
-  /**
-   * Live snap preview: already locked to 45° + integer cells while dragging.
-   */
+  /** Live snap preview: already locked to 45° + integer cells while dragging. */
   setPreview(start, snapped) {
     if (!snapped || snapped.cells < 1) {
       this.preview.visible = false;
       return;
     }
-    rebuildStadium(this.preview, snapped.length, true);
-    this._previewLen = snapped.length;
+    rebuildRibbon(this.preview, snapped.length, true);
     const mid = midpoint(start, snapped.end);
     this.preview.position.set(mid.x, ROAD_Y, mid.z);
     this.preview.rotation.y = -snapped.angle;
@@ -46,16 +42,12 @@ export class RoadNetwork {
     if (!snapped || snapped.cells < 1) return null;
 
     const mesh = new THREE.Group();
-    rebuildStadium(mesh, snapped.length, false);
+    rebuildRibbon(mesh, snapped.length, false);
     const mid = midpoint(start, snapped.end);
     mesh.position.set(mid.x, ROAD_Y, mid.z);
     mesh.rotation.y = -snapped.angle;
-    mesh.scale.setScalar(0.92);
+    mesh.scale.setScalar(0.94);
     this.group.add(mesh);
-
-    // Round joints at ends — overlapping disks soften bends.
-    this.group.add(makeJoinDisk(start));
-    this.group.add(makeJoinDisk(snapped.end));
 
     const seg = {
       start: { ...start },
@@ -78,71 +70,59 @@ export class RoadNetwork {
       const pop = this._pops[i];
       pop.t += dt;
       const u = Math.min(1, pop.t / duration);
-      pop.mesh.scale.setScalar(0.92 + 0.08 * motion.easeOut(u));
+      pop.mesh.scale.setScalar(0.94 + 0.06 * motion.easeOut(u));
       if (u >= 1) this._pops.splice(i, 1);
     }
   }
 }
 
-/** Flat stadium (rounded-end ribbon) along local +X. Length baked in geometry. */
-function rebuildStadium(group, length, preview) {
+/**
+ * One continuous stadium Shape (edge + fill) — no separate join disks/caps
+ * that stack into bumpy circles at ends and bends.
+ */
+function rebuildRibbon(group, length, preview) {
   clearGroup(group);
-  const radius = ROAD_WIDTH / 2;
-  const edgeR = radius + EDGE_PAD / 2;
-  const bodyLen = Math.max(0.01, length);
+  const bodyLen = Math.max(ROAD_WIDTH, length);
+  const halfW = ROAD_WIDTH / 2;
 
-  group.add(
-    stadiumPart(bodyLen, edgeR, 0.028, preview ? tokens.accent : tokens.roadEdge, preview, preview ? 0.45 : 1)
+  const edge = new THREE.Mesh(
+    stadiumGeometry(bodyLen, halfW + EDGE_PAD / 2),
+    mapMat(preview ? tokens.accent : tokens.roadEdge, {
+      transparent: preview,
+      opacity: preview ? 0.45 : 1,
+    })
   );
-  const fill = stadiumPart(
-    bodyLen,
-    radius,
-    0.034,
-    preview ? tokens.accent : tokens.road,
-    preview,
-    preview ? 0.32 : 1
+  edge.rotation.x = -Math.PI / 2;
+  edge.position.y = 0;
+  group.add(edge);
+
+  const fill = new THREE.Mesh(
+    stadiumGeometry(bodyLen, halfW),
+    mapMat(preview ? tokens.accent : tokens.road, {
+      transparent: preview,
+      opacity: preview ? 0.32 : 1,
+    })
   );
-  fill.position.y = 0.006;
+  fill.rotation.x = -Math.PI / 2;
+  fill.position.y = 0.004;
   group.add(fill);
+
   group.userData.length = bodyLen;
 }
 
-function stadiumPart(length, radius, height, color, preview, opacity) {
-  const g = new THREE.Group();
-  const cylLen = Math.max(0.001, length - 2 * radius);
-  const mat = mapMat(color, {
-    transparent: preview || opacity < 1,
-    opacity,
-  });
-
-  g.add(new THREE.Mesh(new THREE.BoxGeometry(cylLen, height, radius * 2), mat));
-
-  const capGeo = new THREE.CylinderGeometry(radius, radius, height, 18);
-  const capA = new THREE.Mesh(capGeo, mat);
-  capA.position.x = -cylLen / 2;
-  g.add(capA);
-  const capB = new THREE.Mesh(capGeo, mat);
-  capB.position.x = cylLen / 2;
-  g.add(capB);
-  return g;
-}
-
-function makeJoinDisk(point) {
-  const group = new THREE.Group();
-  const edgeR = ROAD_WIDTH / 2 + EDGE_PAD / 2;
-  const edge = new THREE.Mesh(
-    new THREE.CylinderGeometry(edgeR, edgeR, 0.026, 20),
-    mapMat(tokens.roadEdge)
-  );
-  edge.position.set(point.x, ROAD_Y, point.z);
-  const fill = new THREE.Mesh(
-    new THREE.CylinderGeometry(ROAD_WIDTH / 2, ROAD_WIDTH / 2, 0.032, 20),
-    mapMat(tokens.road)
-  );
-  fill.position.set(point.x, ROAD_Y + 0.004, point.z);
-  group.add(edge);
-  group.add(fill);
-  return group;
+/** Stadium in XY (length along X); rotate -X→floor for XZ ribbon. */
+function stadiumGeometry(length, radius) {
+  const shape = new THREE.Shape();
+  const l = Math.max(length, radius * 2 + 0.001);
+  const r = radius;
+  const x0 = -l / 2 + r;
+  const x1 = l / 2 - r;
+  shape.moveTo(x0, -r);
+  shape.lineTo(x1, -r);
+  shape.absarc(x1, 0, r, -Math.PI / 2, Math.PI / 2, false);
+  shape.lineTo(x0, r);
+  shape.absarc(x0, 0, r, Math.PI / 2, (3 * Math.PI) / 2, false);
+  return new THREE.ShapeGeometry(shape, 20);
 }
 
 function clearGroup(group) {
