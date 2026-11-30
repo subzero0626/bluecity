@@ -716,6 +716,14 @@ function drawOneDecoration(deco, alpha, invalid) {
     ctx.lineTo(r * 0.32, r * 0.22);
     ctx.closePath();
     ctx.fill();
+  } else if (deco.kind === "overpass") {
+    ctx.fillStyle = spec.pillar || "#6e6256";
+    ctx.fillRect(-r * 0.55, -r * 0.02, r * 0.14, r * 0.5);
+    ctx.fillRect(r * 0.41, -r * 0.02, r * 0.14, r * 0.5);
+    ctx.fillStyle = spec.color;
+    ctx.fillRect(-r * 0.8, -r * 0.28, r * 1.6, r * 0.18);
+    ctx.fillStyle = spec.edge || "#d9d3c7";
+    ctx.fillRect(-r * 0.8, -r * 0.34, r * 1.6, r * 0.07);
   } else if (deco.kind === "fountain") {
     ctx.fillStyle = spec.stone;
     ctx.beginPath();
@@ -866,7 +874,7 @@ function draw(now = 0) {
     }
   }
 
-  drawPlacedDecorations("tree", "fountain", "bench", "statue", "waterfall", "bridge", "tunnel");
+  drawPlacedDecorations("tree", "fountain", "bench", "statue", "waterfall", "bridge", "tunnel", "overpass");
   drawActors();
   drawDecorationGhost();
   drawIntersections();
