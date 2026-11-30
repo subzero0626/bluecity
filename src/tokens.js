@@ -3,6 +3,8 @@
  * Hex → Three.js 0xRRGGBB.
  * Size ratios: road / house / car vs cell L (B #33).
  * Density / point colors / park·water (A density).
+ * Road edge·cap·seam (design A); pan clamp (B).
+ * Note: --pan-inertia token is false; #32 coast inertia stays by product choice.
  */
 export const tokens = {
   bg: 0xffffff,
@@ -17,6 +19,7 @@ export const tokens = {
   accent: 0x1e6fff,
   ink: 0x1a2b3c,
   shadow: 0xe3e5e8,
+  /** --color-tree: blue-gray solid (stick + crown) */
   tree: 0x6b8fb5,
   water: 0xc5d9e8,
   park: 0xd8e4f0,
@@ -43,11 +46,35 @@ export const HOUSE_FOOTPRINT = CELL_L * 0.45;
 export const ROAD_WIDTH = CELL_L * 0.55;
 export const SIZE_CAR = CELL_L * 0.12;
 export const SIZE_CAR_VS_ROAD = 0.22;
+/** --size-tree-height / --size-tree-crown */
+export const SIZE_TREE_HEIGHT = CELL_L * 0.4;
+export const SIZE_TREE_CROWN = CELL_L * 0.18;
 
 export const ANGLE_STEP_DEG = 45;
 export const MIN_CELLS = 1;
 export const MAX_CELLS = 3;
 export const CONNECT_RADIUS = CELL_L * 0.55;
+
+/**
+ * Road edge / cap / seam (design-tokens «edge · 캡 이음매»).
+ * Read-only mirror — roads.js already fill-only joints / outer edge.
+ */
+export const roadEdge = {
+  /** --road-edge-width: screen px (not world); zoom-invariant tone */
+  widthPx: 1,
+  /** --road-edge-on-cap */
+  onCap: "continuous",
+  /** --road-seam */
+  seam: "none",
+  /** --road-edge-at-merge */
+  atMerge: "outer-only",
+  /** --road-cap */
+  cap: "round",
+  /** --road-cap-radius = 0.5 × road width */
+  capRadius: ROAD_WIDTH * 0.5,
+  /** --road-join */
+  join: "round",
+};
 
 /** Density (× L or rates) from design A. */
 export const density = {
@@ -65,9 +92,17 @@ export const ZOOM_MAX = 22;
 export const ZOOM_WHEEL_STEP = 0.0018;
 
 /**
+ * Pan clamp: keep look-at near content so flick coast cannot empty the view.
+ * Soft pad grows with content bbox (roads/props); floor = seed neighborhood.
+ */
+export const PAN_CLAMP_PAD = CELL_L * 6;
+export const PAN_CLAMP_MIN_HALF = CELL_L * 8;
+
+/**
  * Motion from design-tokens.md (incl. HUD micro + empty/undo).
  * External feel refs: easings.net (MIT), Material 3 Motion — see MOTION.md.
  * bounce / elastic / glow 없음.
+ * Pan: #32 short coast kept (token --pan-inertia false ignored).
  */
 export const motion = {
   roadPreviewMs: 140,

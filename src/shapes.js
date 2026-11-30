@@ -6,6 +6,8 @@ import {
   ROAD_WIDTH,
   SIZE_CAR,
   SIZE_CAR_VS_ROAD,
+  SIZE_TREE_CROWN,
+  SIZE_TREE_HEIGHT,
   pickBuildingColor,
   tokens,
 } from "./tokens.js";
@@ -35,25 +37,61 @@ export function makeHouse() {
   return group;
 }
 
-/** Solid tree: stick + box crown in tree token color. */
-export function makeTree() {
+/**
+ * Two simple tree solids (design-tokens): stick + crown.
+ * kind "box" | "prism" — default random. Density/placement stays Dev A.
+ */
+export function makeTree(kind) {
+  const type = kind === "box" || kind === "prism" ? kind : Math.random() < 0.5 ? "box" : "prism";
+  return type === "prism" ? makeTreePrism() : makeTreeBox();
+}
+
+/** Variant A: stick + box crown (--size-tree-height / crown). */
+export function makeTreeBox() {
   const group = new THREE.Group();
   const mat = propMat(tokens.tree);
-  const trunkH = H * 0.28;
+  const crown = SIZE_TREE_CROWN;
+  const trunkH = Math.max(0.08, SIZE_TREE_HEIGHT - crown * 0.85);
+  const trunkW = crown * 0.28;
   const trunk = new THREE.Mesh(
-    new THREE.BoxGeometry(H * 0.07, trunkH, H * 0.07),
+    new THREE.BoxGeometry(trunkW, trunkH, trunkW),
     mat
   );
   trunk.position.y = trunkH / 2;
   group.add(trunk);
 
-  const crownS = H * 0.28;
-  const crown = new THREE.Mesh(new THREE.BoxGeometry(crownS, crownS, crownS), mat);
-  crown.position.y = trunkH + crownS * 0.45;
-  group.add(crown);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(crown, crown, crown), mat);
+  top.position.y = trunkH + crown * 0.45;
+  group.add(top);
 
   group.userData.kind = "tree";
-  group.userData.radius = crownS * 0.75;
+  group.userData.treeKind = "box";
+  group.userData.radius = crown * 0.75;
+  return group;
+}
+
+/** Variant B: stick + triangular prism crown (same palette). */
+export function makeTreePrism() {
+  const group = new THREE.Group();
+  const mat = propMat(tokens.tree);
+  const crown = SIZE_TREE_CROWN;
+  const trunkH = Math.max(0.08, SIZE_TREE_HEIGHT - crown * 0.9);
+  const trunkW = crown * 0.26;
+  const trunk = new THREE.Mesh(
+    new THREE.BoxGeometry(trunkW, trunkH, trunkW),
+    mat
+  );
+  trunk.position.y = trunkH / 2;
+  group.add(trunk);
+
+  const prismH = crown * 1.05;
+  const top = new THREE.Mesh(prismRoof(crown * 1.15, prismH, crown * 1.15), mat);
+  top.position.y = trunkH + prismH / 2;
+  group.add(top);
+
+  group.userData.kind = "tree";
+  group.userData.treeKind = "prism";
+  group.userData.radius = crown * 0.8;
   return group;
 }
 

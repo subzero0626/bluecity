@@ -9,6 +9,8 @@ import { resolveStrokeStart, snapSegmentWithConnect } from "./snap.js";
 import {
   CAMERA_FRUSTUM,
   CELL_L,
+  PAN_CLAMP_MIN_HALF,
+  PAN_CLAMP_PAD,
   ZOOM_MAX,
   ZOOM_MIN,
   ZOOM_WHEEL_STEP,
@@ -109,9 +111,7 @@ function worldFromEvent(e) {
   return null;
 }
 
-function translateCameraXZ(dx, dz) {
-  lookAt.x += dx;
-  lookAt.z += dz;
+function applyLookAt() {
   camera.position.set(
     lookAt.x + camOffset.x,
     lookAt.y + camOffset.y,
@@ -120,9 +120,71 @@ function translateCameraXZ(dx, dz) {
   camera.lookAt(lookAt);
 }
 
+function translateCameraXZ(dx, dz) {
+  lookAt.x += dx;
+  lookAt.z += dz;
+  applyLookAt();
+}
+
+/** Content AABB + pad so flick coast cannot empty the viewport. */
+function panBounds() {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  let any = false;
+  for (const seg of roads.segments) {
+    for (const p of [seg.start, seg.end]) {
+      any = true;
+      minX = Math.min(minX, p.x);
+      maxX = Math.max(maxX, p.x);
+      minZ = Math.min(minZ, p.z);
+      maxZ = Math.max(maxZ, p.z);
+    }
+  }
+  props.traverse((obj) => {
+    if (!obj.isMesh && !obj.isGroup) return;
+    if (obj === props) return;
+    if (obj.parent !== props) return;
+    any = true;
+    minX = Math.min(minX, obj.position.x);
+    maxX = Math.max(maxX, obj.position.x);
+    minZ = Math.min(minZ, obj.position.z);
+    maxZ = Math.max(maxZ, obj.position.z);
+  });
+  if (!any) {
+    const h = PAN_CLAMP_MIN_HALF;
+    return { minX: -h, maxX: h, minZ: -h, maxZ: h };
+  }
+  const pad = PAN_CLAMP_PAD;
+  let out = {
+    minX: minX - pad,
+    maxX: maxX + pad,
+    minZ: minZ - pad,
+    maxZ: maxZ + pad,
+  };
+  const halfX = Math.max(PAN_CLAMP_MIN_HALF, (out.maxX - out.minX) / 2);
+  const halfZ = Math.max(PAN_CLAMP_MIN_HALF, (out.maxZ - out.minZ) / 2);
+  const cx = (out.minX + out.maxX) / 2;
+  const cz = (out.minZ + out.maxZ) / 2;
+  return {
+    minX: cx - halfX,
+    maxX: cx + halfX,
+    minZ: cz - halfZ,
+    maxZ: cz + halfZ,
+  };
+}
+
 const pan = createPanController({
   worldFromEvent,
   translateXZ: translateCameraXZ,
+  getBounds: panBounds,
+  getLookAt: () => ({ x: lookAt.x, z: lookAt.z }),
+  setLookAt: (x, z) => {
+    lookAt.x = x;
+    lookAt.z = z;
+    applyLookAt();
+  },
 });
 
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
