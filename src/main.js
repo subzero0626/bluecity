@@ -4,7 +4,17 @@ import { mapMat } from "./materials.js";
 import { RoadNetwork } from "./roads.js";
 import { makeHouse, makeTree } from "./shapes.js";
 import { resolveStrokeStart, snapSegmentWithConnect } from "./snap.js";
-import { CAMERA_FRUSTUM, CELL_L, motion, tokens } from "./tokens.js";
+import {
+  CAMERA_FRUSTUM,
+  CELL_L,
+  HOUSE_FOOTPRINT,
+  ROAD_WIDTH,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  ZOOM_WHEEL_STEP,
+  motion,
+  tokens,
+} from "./tokens.js";
 
 const canvas = document.getElementById("game");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -15,7 +25,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(tokens.bg);
 
-const frustum = CAMERA_FRUSTUM;
+let frustum = CAMERA_FRUSTUM;
 const camera = new THREE.OrthographicCamera(
   -frustum,
   frustum,
@@ -24,18 +34,16 @@ const camera = new THREE.OrthographicCamera(
   0.1,
   200
 );
-// Closer isometric framing so cells/houses read larger.
-camera.position.set(12, 14.5, 12);
+camera.position.set(14, 17, 14);
 camera.lookAt(0, 0, 0);
 
-// Bright ambient so prop blues stay vivid; map surfaces are unlit.
 const ambient = new THREE.AmbientLight(0xffffff, 1.0);
 const sun = new THREE.DirectionalLight(0xffffff, 0.22);
 sun.position.set(8, 16, 6);
 scene.add(ambient, sun);
 
 const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(120, 120),
+  new THREE.PlaneGeometry(200, 200),
   mapMat(tokens.ground)
 );
 ground.rotation.x = -Math.PI / 2;
@@ -57,19 +65,35 @@ let drawing = false;
 let start = null;
 let lastSnapped = null;
 
-function resize() {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  renderer.setSize(w, h, false);
-  const a = w / h;
+function applyFrustum() {
+  const a = window.innerWidth / Math.max(1, window.innerHeight);
   camera.left = -frustum * a;
   camera.right = frustum * a;
   camera.top = frustum;
   camera.bottom = -frustum;
   camera.updateProjectionMatrix();
 }
+
+function resize() {
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  applyFrustum();
+}
 window.addEventListener("resize", resize);
 resize();
+
+canvas.addEventListener(
+  "wheel",
+  (e) => {
+    e.preventDefault();
+    // deltaY > 0 → zoom out (larger frustum)
+    frustum = Math.min(
+      ZOOM_MAX,
+      Math.max(ZOOM_MIN, frustum * (1 + e.deltaY * ZOOM_WHEEL_STEP))
+    );
+    applyFrustum();
+  },
+  { passive: false }
+);
 
 function worldFromEvent(e) {
   const rect = canvas.getBoundingClientRect();
@@ -127,10 +151,10 @@ canvas.addEventListener("pointercancel", () => {
 
 function seedStarterProps() {
   const house = makeHouse();
-  house.position.set(-CELL_L * 2, 0, -CELL_L);
+  house.position.set(-CELL_L * 1.2, 0, -HOUSE_FOOTPRINT * 1.2);
   props.add(house);
   const tree = makeTree();
-  tree.position.set(CELL_L * 2.2, 0, CELL_L * 0.6);
+  tree.position.set(CELL_L * 1.1, 0, HOUSE_FOOTPRINT * 0.8);
   props.add(tree);
 }
 
@@ -140,19 +164,20 @@ function maybePlaceProps(seg) {
   const along = 0.35 + Math.random() * 0.3;
   const nx = -Math.sin(seg.angle);
   const nz = Math.cos(seg.angle);
+  const offset = ROAD_WIDTH * 0.5 + HOUSE_FOOTPRINT * 0.75;
   const x =
-    seg.start.x + (seg.end.x - seg.start.x) * along + nx * side * (CELL_L * 0.9);
+    seg.start.x + (seg.end.x - seg.start.x) * along + nx * side * offset;
   const z =
-    seg.start.z + (seg.end.z - seg.start.z) * along + nz * side * (CELL_L * 0.9);
+    seg.start.z + (seg.end.z - seg.start.z) * along + nz * side * offset;
   const obj = Math.random() < 0.7 ? makeHouse() : makeTree();
   obj.position.set(x, 0, z);
   obj.rotation.y = -seg.angle + (side < 0 ? Math.PI : 0);
-  obj.scale.setScalar(0.85);
+  obj.scale.setScalar(0.92);
   props.add(obj);
   const t0 = performance.now();
   const animate = (now) => {
     const u = Math.min(1, (now - t0) / motion.snapAttachMs);
-    const s = 0.85 * (0.88 + 0.12 * motion.easeOut(u));
+    const s = 0.92 * (0.88 + 0.12 * motion.easeOut(u));
     obj.scale.setScalar(s);
     if (u < 1) requestAnimationFrame(animate);
   };

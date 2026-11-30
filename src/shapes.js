@@ -1,19 +1,21 @@
 import * as THREE from "three";
 import { mapMat, propMat } from "./materials.js";
-import { CELL_L, tokens } from "./tokens.js";
+import { HOUSE_FOOTPRINT, tokens } from "./tokens.js";
 
-/** House: low box + triangular prism roof. Scaled to cell. */
+const H = HOUSE_FOOTPRINT;
+
+/** House: box + triangular roof. Footprint = HOUSE_FOOTPRINT (smaller than CELL_L). */
 export function makeHouse() {
   const group = new THREE.Group();
-  const w = CELL_L * 0.78;
-  const d = CELL_L * 0.62;
-  const h = CELL_L * 0.48;
+  const w = H;
+  const d = H * 0.78;
+  const h = H * 0.55;
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), propMat(tokens.building));
   body.position.y = h / 2;
   group.add(body);
 
-  const roofH = CELL_L * 0.32;
+  const roofH = H * 0.36;
   const roof = new THREE.Mesh(
     prismRoof(w * 1.05, roofH, d * 1.05),
     propMat(tokens.accent)
@@ -25,7 +27,7 @@ export function makeHouse() {
     new THREE.BoxGeometry(w * 1.05, 0.02, d * 1.15),
     mapMat(tokens.shadow)
   );
-  shadow.position.set(CELL_L * 0.06, 0.01, -CELL_L * 0.06);
+  shadow.position.set(H * 0.06, 0.01, -H * 0.06);
   group.add(shadow);
 
   return group;
@@ -34,15 +36,15 @@ export function makeHouse() {
 /** Tree: thin stick + small box crown. */
 export function makeTree() {
   const group = new THREE.Group();
-  const trunkH = CELL_L * 0.28;
+  const trunkH = H * 0.32;
   const trunk = new THREE.Mesh(
-    new THREE.BoxGeometry(CELL_L * 0.06, trunkH, CELL_L * 0.06),
+    new THREE.BoxGeometry(H * 0.07, trunkH, H * 0.07),
     propMat(tokens.ink)
   );
   trunk.position.y = trunkH / 2;
   group.add(trunk);
 
-  const crownS = CELL_L * 0.28;
+  const crownS = H * 0.3;
   const crown = new THREE.Mesh(
     new THREE.BoxGeometry(crownS, crownS, crownS),
     propMat(tokens.building)
@@ -52,13 +54,13 @@ export function makeTree() {
   return group;
 }
 
-/** Tiny car: single solid box — still small vs road width. */
+/** Tiny car vs road / house. */
 export function makeCar(color = tokens.car) {
   const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(CELL_L * 0.22, CELL_L * 0.1, CELL_L * 0.14),
+    new THREE.BoxGeometry(H * 0.28, H * 0.12, H * 0.18),
     propMat(color)
   );
-  mesh.position.y = CELL_L * 0.07;
+  mesh.position.y = H * 0.08;
   return mesh;
 }
 
