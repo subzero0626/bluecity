@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Blue City</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game"></canvas>
+      <div id="hud">
+        <h1>Blue City</h1>
+        <p id="empty-hint" class="empty-hint" hidden>드래그해서 도로를 그어요</p>
+        <p id="camera-hint" class="camera-hint" hidden>
+          휠로 확대·축소, 우클릭으로 이동
+        </p>
+        <div id="deny-flash" class="deny-flash" aria-hidden="true"></div>
+        <button
+          type="button"
+          id="hud-menu"
+          class="hud-corner"
+          aria-label="메뉴"
+        ></button>
+      </div>
+    </div>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
