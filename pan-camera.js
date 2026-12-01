@@ -8,6 +8,8 @@
 
 export const PAN_INERTIA_HALFLIFE_MS = 140;
 export const PAN_STOP_SPEED = 0.08;
+/** R1 A6: out-of-bounds look-at eases back (no teleport) when idle. */
+export const PAN_CLAMP_HALFLIFE_MS = 160;
 
 /**
  * @param {object} opts
@@ -25,6 +27,8 @@ export function createPanController({
   setLookAt,
   /** Space held + LMB → pan (cursor-space-hides-draw). */
   spaceHeld,
+  /** R1 A6: true while a road stroke is being drawn → no clamp, no coast. */
+  isSuspended,
 }) {
   let panning = false;
   let last = null;
@@ -52,6 +56,24 @@ export function createPanController({
     if (x !== p.x) vx = 0;
     if (z !== p.z) vz = 0;
     return true;
+  }
+
+  /** Idle clamp: damp toward the bounds instead of snapping. */
+  function softClampLookAt(dt) {
+    if (!getBounds || !getLookAt || !setLookAt) return;
+    const b = getBounds();
+    if (!b) return;
+    const p = getLookAt();
+    const x = Math.min(b.maxX, Math.max(b.minX, p.x));
+    const z = Math.min(b.maxZ, Math.max(b.minZ, p.z));
+    if (Math.abs(x - p.x) < 1e-4 && Math.abs(z - p.z) < 1e-4) {
+      if (x !== p.x || z !== p.z) setLookAt(x, z);
+      return;
+    }
+    const k = 1 - Math.exp((-dt * 1000 * Math.LN2) / PAN_CLAMP_HALFLIFE_MS);
+    setLookAt(p.x + (x - p.x) * k, p.z + (z - p.z) * k);
+    if (x !== p.x) vx = 0;
+    if (z !== p.z) vz = 0;
   }
 
   function onPointerDown(e) {
@@ -107,9 +129,18 @@ export function createPanController({
   }
 
   function update(dt) {
-    // Re-clamp every frame (zoom changes viewHalf / content grows).
-    clampLookAt();
-    if (panning) return;
+    // R1 A6: drawing → camera never moves by itself.
+    if (typeof isSuspended === "function" && isSuspended()) {
+      vx = 0;
+      vz = 0;
+      return;
+    }
+    // Active pan: hard clamp (user is steering). Idle: ease back in.
+    if (panning) {
+      clampLookAt();
+      return;
+    }
+    softClampLookAt(dt);
     const speed = Math.hypot(vx, vz);
     if (speed < PAN_STOP_SPEED) {
       vx = 0;
@@ -117,7 +148,7 @@ export function createPanController({
       return;
     }
     translateXZ(vx * dt, vz * dt);
-    clampLookAt();
+    softClampLookAt(dt);
     const k = Math.exp((-dt * 1000 * Math.LN2) / PAN_INERTIA_HALFLIFE_MS);
     vx *= k;
     vz *= k;

@@ -2,17 +2,23 @@ import * as THREE from "three";
 import { mapMat } from "./materials.js";
 import { damp, dampAngle, motionMs, prefersReducedMotion } from "./motion.js";
 import { RoadBatch } from "./road-batch.js";
-import { midpoint } from "./snap.js";
-import { budget, motion, ROAD_WIDTH, tokens } from "./tokens.js";
+import { midpoint, segmentCrossings } from "./snap.js";
+import * as T from "./tokens.js";
 import { orderPreview, orderRoad } from "./z-order.js";
 
+const { budget, motion, ROAD_WIDTH, tokens } = T;
 const ROAD_Y = 0.03;
 const EDGE_PAD = 0.1;
 const HALF = ROAD_WIDTH / 2;
 const EDGE_HALF = HALF + EDGE_PAD / 2;
+/** Preview floats above settled roads so it never z-fights them. */
+const PREVIEW_Y = ROAD_Y + 0.05;
+const MARK_Y = ROAD_Y + 0.09;
+const ACCENT = tokens.accent;
+const DENY = tokens.deny ?? 0xe5484d;
 
 /**
- * Rect segments + deduped round joints.
+ * Rect segments + ref-counted round joints (ends · links · crossings).
  * Settled ribbons live in InstancedMesh batches (backlog 13).
  * Preview stays separate; undo demotes a ribbon back to a fadeable mesh.
  */
@@ -23,20 +29,35 @@ export class RoadNetwork {
     this.group = new THREE.Group();
     scene.add(this.group);
 
+    // Preview: persistent unit meshes, recolored / rescaled per frame.
     this.preview = new THREE.Group();
     this.preview.visible = false;
-    orderPreview(this.preview);
     this.group.add(this.preview);
+    this._pvEdgeMat = previewMat(ACCENT, 0.9);
+    this._pvFillMat = previewMat(ACCENT, 0.5);
+    this._pvEndEdgeMat = previewMat(ACCENT, 0.9);
+    this._pvEndFillMat = previewMat(ACCENT, 0.5);
     this._previewRibbon = new THREE.Group();
+    const unitEdge = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 0.01, ROAD_WIDTH + EDGE_PAD * 2),
+      this._pvEdgeMat
+    );
+    const unitFill = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 0.01, ROAD_WIDTH - EDGE_PAD),
+      this._pvFillMat
+    );
+    unitFill.position.y = 0.006;
+    this._previewRibbon.add(unitEdge, unitFill);
     this.preview.add(this._previewRibbon);
-    this._previewJointA = makeJointDisk({ x: 0, z: 0 }, true);
-    this._previewJointB = makeJointDisk({ x: 0, z: 0 }, true);
-    this.preview.add(this._previewJointA);
-    this.preview.add(this._previewJointB);
+    this._previewJointA = makePreviewDisk(this._pvEdgeMat, this._pvFillMat);
+    this._previewJointB = makePreviewDisk(this._pvEndEdgeMat, this._pvEndFillMat);
+    this.preview.add(this._previewJointA, this._previewJointB);
+    orderPreview(this.preview);
 
-    this.joints = new THREE.Group();
-    orderRoad(this.joints);
-    this.group.add(this.joints);
+    // Attach highlight (start / end / hover) — small accent ring + dot.
+    this._markers = [makeMarker(), makeMarker()];
+    for (const m of this._markers) this.group.add(m);
+
     this._jointByKey = new Map();
 
     // Soft caps from design-tokens perf budget (grow on demand).
@@ -48,16 +69,8 @@ export class RoadNetwork {
     this._pops = [];
     this._jointPops = [];
     this._previewTarget = null;
-    this._previewState = {
-      x: 0,
-      z: 0,
-      length: 1,
-      angle: 0,
-      ax: 0,
-      az: 0,
-      bx: 0,
-      bz: 0,
-    };
+    this._previewState = { x: 0, z: 0, length: 1, angle: 0, ax: 0, az: 0, bx: 0, bz: 0 };
+    this._previewStatus = "ok";
     this._denyMul = 1;
     this._denyNudge = 0;
     this._denyNudgeDir = 1;
@@ -71,8 +84,12 @@ export class RoadNetwork {
     this._pxToWorld = Math.max(0.01, pxToWorld);
   }
 
-  setPreview(start, snapped, { overLimit = false } = {}) {
-    if (!snapped || snapped.cells < 1) {
+  /**
+   * @param {{x,z}} start
+   * @param {object} snapped snapStroke() result (status drives color)
+   */
+  setPreview(start, snapped) {
+    if (!snapped || snapped.length < 0.05) {
       this._previewTarget = null;
       this.preview.visible = false;
       return;
@@ -90,31 +107,57 @@ export class RoadNetwork {
     };
     if (!this.preview.visible) {
       Object.assign(this._previewState, this._previewTarget);
-      this._applyPreviewState();
     }
     this.preview.visible = true;
-    if (overLimit && !this._overLimit) this.triggerSnapDeny();
-    this._overLimit = overLimit;
-    if (!overLimit && this._denyMul < 0.99 && this._snapDenyT < 0) {
-      this._denyMul = 1;
+    const status = snapped.status || "ok";
+    const overLimit = status === "overLimit";
+    if (
+      (overLimit && !this._overLimit) ||
+      (status === "overlap" && this._previewStatus !== "overlap")
+    ) {
+      this.triggerSnapDeny();
     }
+    this._overLimit = overLimit;
+    this._previewStatus = status;
+    this._applyPreviewState();
   }
 
   clearPreview() {
     this._previewTarget = null;
     this.preview.visible = false;
     this._overLimit = false;
+    this._previewStatus = "ok";
     this._denyMul = 1;
     this._denyNudge = 0;
     this._snapDenyT = -1;
   }
 
-  commit(start, snapped) {
-    if (!snapped || snapped.cells < 1) return null;
+  /**
+   * Attach highlight. points: up to 2 {x,z} (null hides).
+   * Used for hover (not drawing) and for attached start / end while drawing.
+   */
+  setAttachMarkers(points = []) {
+    for (let i = 0; i < this._markers.length; i++) {
+      const m = this._markers[i];
+      const p = points[i];
+      if (p) {
+        m.position.set(p.x, MARK_Y, p.z);
+        m.visible = true;
+      } else {
+        m.visible = false;
+      }
+    }
+  }
 
-    const mid = midpoint(start, snapped.end);
-    const angleY = -snapped.angle;
-    const ids = this.batch.allocRibbon(snapped.length, mid.x, mid.z, angleY, 0.92);
+  commit(start, snapped) {
+    if (!snapped || snapped.length < 1e-3) return null;
+    const end = { ...snapped.end };
+    const length = Math.hypot(end.x - start.x, end.z - start.z);
+    const angle = Math.atan2(end.z - start.z, end.x - start.x);
+    const mid = midpoint(start, end);
+    const angleY = -angle;
+    const crossings = segmentCrossings(start, end, this.segments);
+    const ids = this.batch.allocRibbon(length, mid.x, mid.z, angleY, 0.92);
 
     // Proxy mesh for pop scale + undo fade demotion target.
     const mesh = new THREE.Group();
@@ -126,19 +169,20 @@ export class RoadNetwork {
 
     const seg = {
       start: { ...start },
-      end: { ...snapped.end },
-      angle: snapped.angle,
-      length: snapped.length,
-      cells: snapped.cells,
-      diagonal: snapped.diagonal,
+      end,
+      angle,
+      length,
+      cells: Math.max(1, Math.round(length / T.CELL_L)),
+      diagonal: !!snapped.diagonal,
+      crossings,
       mesh,
       batchIds: ids,
       mid,
       angleY,
+      _jointKeys: [],
     };
     this.segments.push(seg);
-    this._ensureJoint(start);
-    this._ensureJoint(snapped.end);
+    this._retainJoints(seg, true);
     this._pops.push({ seg, t: 0 });
     this.clearPreview();
     return seg;
@@ -148,21 +192,21 @@ export class RoadNetwork {
     if (this._snapDenyT >= 0) {
       const dur = motionMs(motion.snapDenyMs, { off: true }) / 1000;
       if (dur <= 0) {
-        this._denyMul = this._overLimit ? 0.5 : 1;
+        this._denyMul = 1;
         this._denyNudge = 0;
         this._snapDenyT = -1;
       } else {
         this._snapDenyT += dt;
         const u = Math.min(1, this._snapDenyT / dur);
         this._denyMul =
-          u < 0.5 ? 1 - 0.65 * (u * 2) : 0.35 + 0.5 * ((u - 0.5) * 2);
+          u < 0.5 ? 1 - 0.65 * (u * 2) : 0.35 + 0.65 * ((u - 0.5) * 2);
         const nudgePx = motion.snapDenyNudgePx * this._pxToWorld;
         this._denyNudge =
           Math.sin(u * Math.PI) * nudgePx * this._denyNudgeDir;
         if (u >= 1) {
           this._snapDenyT = -1;
           this._denyNudge = 0;
-          this._denyMul = this._overLimit ? 0.5 : 0.85;
+          this._denyMul = 1;
         }
       }
     }
@@ -170,11 +214,7 @@ export class RoadNetwork {
     if (this._previewTarget && this.preview.visible) {
       const t = this._previewTarget;
       const s = this._previewState;
-      const settle =
-        this._overLimit || this._snapDenyT >= 0
-          ? motionMs(motion.snapDenySettleMs, { off: true })
-          : motion.previewHalfLifeMs;
-      const hl = settle > 0 ? settle : 1;
+      const hl = motion.previewHalfLifeMs > 0 ? motion.previewHalfLifeMs : 1;
       s.x = damp(s.x, t.x, hl, dt);
       s.z = damp(s.z, t.z, hl, dt);
       s.length = damp(s.length, t.length, hl, dt);
@@ -210,27 +250,34 @@ export class RoadNetwork {
       pop.t += dt;
       const u = Math.min(1, pop.t / duration);
       const scale = 0.92 + 0.08 * motion.easeOut(u);
-      if (pop.batchId != null) {
-        this.batch.setJoint(pop.batchId, pop.x, pop.z, scale);
-      } else if (pop.mesh) {
-        pop.mesh.scale.setScalar(scale);
-      }
+      this.batch.setJoint(pop.batchId, pop.x, pop.z, scale);
       if (u >= 1) this._jointPops.splice(i, 1);
     }
   }
 
   _applyPreviewState() {
     const s = this._previewState;
+    const status = this._previewStatus;
     const mul = this._denyMul;
-    rebuildRectRibbon(this._previewRibbon, s.length, true, mul);
+    const bodyColor = status === "overlap" ? DENY : ACCENT;
+    const endColor =
+      status === "overlap" || status === "overLimit" ? DENY : ACCENT;
+    this._pvEdgeMat.color.setHex(bodyColor);
+    this._pvFillMat.color.setHex(bodyColor);
+    this._pvEndEdgeMat.color.setHex(endColor);
+    this._pvEndFillMat.color.setHex(endColor);
+    this._pvEdgeMat.opacity = 0.9 * mul;
+    this._pvFillMat.opacity = 0.5 * mul;
+    this._pvEndEdgeMat.opacity = 0.9 * mul;
+    this._pvEndFillMat.opacity = 0.5 * mul;
+
     const nx = -Math.sin(-s.angle) * this._denyNudge;
     const nz = Math.cos(-s.angle) * this._denyNudge;
-    this._previewRibbon.position.set(s.x + nx, ROAD_Y, s.z + nz);
+    this._previewRibbon.position.set(s.x + nx, PREVIEW_Y, s.z + nz);
     this._previewRibbon.rotation.y = s.angle;
-    placeJointDisk(this._previewJointA, s.ax + nx, s.az + nz);
-    placeJointDisk(this._previewJointB, s.bx + nx, s.bz + nz);
-    applyPreviewOpacity(this._previewJointA, 0.32 * mul);
-    applyPreviewOpacity(this._previewJointB, 0.32 * mul);
+    this._previewRibbon.scale.set(Math.max(0.05, s.length), 1, 1);
+    this._previewJointA.position.set(s.ax + nx, PREVIEW_Y - 0.001, s.az + nz);
+    this._previewJointB.position.set(s.bx + nx, PREVIEW_Y + 0.001, s.bz + nz);
   }
 
   triggerSnapDeny() {
@@ -238,7 +285,7 @@ export class RoadNetwork {
     if (now - this._lastSnapDenyAt < motion.snapDenyMs) return;
     this._lastSnapDenyAt = now;
     if (prefersReducedMotion()) {
-      this._denyMul = 0.5;
+      this._denyMul = 1;
       this._denyNudge = 0;
       this._snapDenyT = -1;
       return;
@@ -247,12 +294,48 @@ export class RoadNetwork {
     this._denyNudgeDir = Math.random() < 0.5 ? 1 : -1;
   }
 
-  _ensureJoint(point) {
-    const key = `${point.x.toFixed(3)},${point.z.toFixed(3)}`;
-    if (this._jointByKey.has(key)) return;
-    const id = this.batch.allocJoint(point.x, point.z, 0.92);
-    this._jointByKey.set(key, { batchId: id, x: point.x, z: point.z });
-    this._jointPops.push({ batchId: id, x: point.x, z: point.z, t: 0 });
+  // ── Joints: ref-counted by key (segments sharing an end / link / crossing).
+
+  _jointPointsFor(seg) {
+    const pts = [seg.start, seg.end];
+    for (const c of seg.crossings || []) pts.push(c);
+    return pts;
+  }
+
+  _retainJoints(seg, pop) {
+    const keys = [];
+    for (const p of this._jointPointsFor(seg)) {
+      const key = jointKey(p);
+      if (keys.includes(key)) continue;
+      keys.push(key);
+      let rec = this._jointByKey.get(key);
+      if (!rec) {
+        const id = this.batch.allocJoint(p.x, p.z, pop ? 0.92 : 1);
+        rec = { batchId: id, x: p.x, z: p.z, refs: 0 };
+        this._jointByKey.set(key, rec);
+        if (pop) this._jointPops.push({ batchId: id, x: p.x, z: p.z, t: 0 });
+      }
+      rec.refs++;
+    }
+    seg._jointKeys = keys;
+  }
+
+  _releaseJoints(seg) {
+    for (const key of seg._jointKeys || []) {
+      const rec = this._jointByKey.get(key);
+      if (!rec) continue;
+      rec.refs--;
+      if (rec.refs <= 0) {
+        this._jointByKey.delete(key);
+        for (let i = this._jointPops.length - 1; i >= 0; i--) {
+          if (this._jointPops[i].batchId === rec.batchId) {
+            this._jointPops.splice(i, 1);
+          }
+        }
+        this.batch.freeJoint(rec.batchId);
+      }
+    }
+    seg._jointKeys = [];
   }
 
   /**
@@ -274,6 +357,7 @@ export class RoadNetwork {
   /** After redo fade-in: put ribbon back into the instance batch. */
   promoteToBatch(seg) {
     if (!seg || seg.batchIds) return;
+    if (!this.segments.includes(seg)) return;
     clearGroup(seg.mesh);
     seg.batchIds = this.batch.allocRibbon(
       seg.length,
@@ -285,23 +369,31 @@ export class RoadNetwork {
     seg.mesh.userData.batched = true;
   }
 
+  /** Full removal: list entry, ribbon, joints it holds (ref-count), proxy mesh. */
   detachSegment(seg) {
     const i = this.segments.indexOf(seg);
     if (i < 0) return;
     this.segments.splice(i, 1);
+    for (let k = this._pops.length - 1; k >= 0; k--) {
+      if (this._pops[k].seg === seg) this._pops.splice(k, 1);
+    }
     if (seg.batchIds) {
       this.batch.freeRibbon(seg.batchIds);
       seg.batchIds = null;
     }
+    this._releaseJoints(seg);
+    clearGroup(seg.mesh);
+    seg.mesh.userData.batched = false;
     this.group.remove(seg.mesh);
-    if (this.segments.length === 0) this._clearJoints();
   }
 
+  /** Exact inverse of detachSegment (ribbon goes back into the batch). */
   attachSegment(seg) {
     if (this.segments.includes(seg)) return;
     this.group.add(seg.mesh);
     this.segments.push(seg);
     if (!seg.batchIds) {
+      clearGroup(seg.mesh);
       seg.batchIds = this.batch.allocRibbon(
         seg.length,
         seg.mid.x,
@@ -309,24 +401,54 @@ export class RoadNetwork {
         seg.angleY,
         1
       );
-      clearGroup(seg.mesh);
       seg.mesh.userData.batched = true;
     }
-    this._ensureJoint(seg.start);
-    this._ensureJoint(seg.end);
-  }
-
-  _clearJoints() {
-    for (const rec of this._jointByKey.values()) {
-      this.batch.freeJoint(rec.batchId);
-    }
-    this._jointByKey.clear();
-    this._jointPops.length = 0;
+    this._retainJoints(seg, false);
   }
 
   pulseDenyPreview() {
     this.triggerSnapDeny();
   }
+}
+
+function jointKey(p) {
+  return `${p.x.toFixed(3)},${p.z.toFixed(3)}`;
+}
+
+function previewMat(color, opacity) {
+  return mapMat(color, { transparent: true, opacity, depthWrite: false });
+}
+
+function makePreviewDisk(edgeMat, fillMat) {
+  const g = new THREE.Group();
+  const er = EDGE_HALF + EDGE_PAD / 2;
+  const fr = HALF - EDGE_PAD / 2;
+  const edge = new THREE.Mesh(new THREE.CylinderGeometry(er, er, 0.01, 28), edgeMat);
+  const fill = new THREE.Mesh(new THREE.CylinderGeometry(fr, fr, 0.01, 28), fillMat);
+  fill.position.y = 0.006;
+  g.add(edge, fill);
+  return g;
+}
+
+function makeMarker() {
+  const g = new THREE.Group();
+  const mat = mapMat(ACCENT, {
+    transparent: true,
+    opacity: 0.95,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(HALF * 0.42, HALF * 0.58, 28), mat);
+  ring.rotation.x = -Math.PI / 2;
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(HALF * 0.2, 20), mat);
+  dot.rotation.x = -Math.PI / 2;
+  g.add(ring, dot);
+  g.visible = false;
+  const order = T.zWorld?.overlay ?? 7;
+  g.traverse((o) => {
+    o.renderOrder = order;
+  });
+  return g;
 }
 
 function rebuildRectRibbon(group, length, preview, opacityMul = 1) {
@@ -353,37 +475,6 @@ function rebuildRectRibbon(group, length, preview, opacityMul = 1) {
   group.add(fill);
   if (preview) orderPreview(group);
   else orderRoad(group);
-}
-
-function applyPreviewOpacity(group, opacity) {
-  group.traverse((o) => {
-    if (!o.isMesh || !o.material) return;
-    o.material.transparent = true;
-    o.material.opacity = opacity;
-  });
-}
-
-function makeJointDisk(point, preview = false) {
-  const g = new THREE.Group();
-  const r = preview ? EDGE_HALF * 0.98 : HALF * 0.98;
-  const fill = new THREE.Mesh(
-    new THREE.CylinderGeometry(r, r, 0.032, 20),
-    mapMat(preview ? tokens.accent : tokens.road, {
-      transparent: preview,
-      opacity: preview ? 0.32 : 1,
-      depthWrite: !preview,
-    })
-  );
-  fill.position.y = 0.001;
-  g.add(fill);
-  placeJointDisk(g, point.x, point.z);
-  if (preview) orderPreview(g);
-  else orderRoad(g);
-  return g;
-}
-
-function placeJointDisk(group, x, z) {
-  group.position.set(x, ROAD_Y - 0.002, z);
 }
 
 function clearGroup(group) {

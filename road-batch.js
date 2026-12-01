@@ -17,14 +17,19 @@ export class RoadBatch {
     this.fillMat = mapMat(tokens.road);
     this.edgeMat = mapMat(tokens.roadEdge);
     this.jointMat = mapMat(tokens.road);
+    this.jointEdgeMat = mapMat(tokens.roadEdge);
 
     this.fillGeo = new THREE.BoxGeometry(1, 0.034, ROAD_WIDTH);
     this.edgeGeo = new THREE.BoxGeometry(1, 0.028, ROAD_WIDTH + EDGE_PAD);
-    this.jointGeo = new THREE.CylinderGeometry(
-      HALF * 0.98,
-      HALF * 0.98,
-      0.032,
-      16
+    // R1: joint = fill disk (same top as ribbon fill) over an edge disk
+    // (same top as ribbon edge) → round caps / L-corners keep the outer edge,
+    // and every fill sits above every edge so crossings show no edge lines.
+    this.jointGeo = new THREE.CylinderGeometry(HALF, HALF, 0.034, 28);
+    this.jointEdgeGeo = new THREE.CylinderGeometry(
+      HALF + EDGE_PAD / 2,
+      HALF + EDGE_PAD / 2,
+      0.028,
+      28
     );
 
     this._ribbonCap = ribbonCap;
@@ -32,7 +37,12 @@ export class RoadBatch {
     this._fills = makeInstanced(this.fillGeo, this.fillMat, ribbonCap);
     this._edges = makeInstanced(this.edgeGeo, this.edgeMat, ribbonCap);
     this._joints = makeInstanced(this.jointGeo, this.jointMat, jointCap);
-    for (const m of [this._fills, this._edges, this._joints]) {
+    this._jointEdges = makeInstanced(
+      this.jointEdgeGeo,
+      this.jointEdgeMat,
+      jointCap
+    );
+    for (const m of [this._fills, this._edges, this._joints, this._jointEdges]) {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       orderRoad(m);
       parent.add(m);
@@ -76,18 +86,24 @@ export class RoadBatch {
 
   setJoint(id, x, z, scale = 1) {
     const o = this._tmp;
-    o.position.set(x, ROAD_Y - 0.002, z);
     o.rotation.set(0, 0, 0);
     o.scale.setScalar(scale);
+    o.position.set(x, ROAD_Y + 0.004, z);
     o.updateMatrix();
     this._joints.setMatrixAt(id, o.matrix);
+    o.position.set(x, ROAD_Y, z);
+    o.updateMatrix();
+    this._jointEdges.setMatrixAt(id, o.matrix);
     this._joints.instanceMatrix.needsUpdate = true;
+    this._jointEdges.instanceMatrix.needsUpdate = true;
   }
 
   freeJoint(id) {
     if (id == null || id < 0) return;
     this._joints.setMatrixAt(id, this._hide);
+    this._jointEdges.setMatrixAt(id, this._hide);
     this._joints.instanceMatrix.needsUpdate = true;
+    this._jointEdges.instanceMatrix.needsUpdate = true;
     this._jointFree.push(id);
   }
 
@@ -116,6 +132,7 @@ export class RoadBatch {
     if (this._jointUsed >= this._jointCap) this._growJoints();
     const id = this._jointUsed++;
     this._joints.count = Math.max(this._joints.count, this._jointUsed);
+    this._jointEdges.count = this._joints.count;
     return id;
   }
 
@@ -150,6 +167,14 @@ export class RoadBatch {
       next,
       this._jointUsed
     );
+    this._jointEdges = replaceInstanced(
+      this.parent,
+      this._jointEdges,
+      this.jointEdgeGeo,
+      this.jointEdgeMat,
+      next,
+      this._jointUsed
+    );
     this._jointCap = next;
   }
 }
@@ -173,6 +198,8 @@ function replaceInstanced(parent, old, geo, mat, cap, liveCount) {
   }
   next.count = liveCount;
   next.instanceMatrix.needsUpdate = true;
+  orderRoad(next);
+  next.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   parent.remove(old);
   parent.add(next);
   return next;

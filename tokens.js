@@ -6,38 +6,70 @@
  * Road edge·cap·seam (design A); pan clamp (B).
  * Note: --pan-inertia token is false; #32 coast inertia stays by product choice.
  */
+/*
+ * R1 palette (design-a) — BRIEF 6장 색 체계.
+ * 명도 계층(밝은 → 어두운): road > ground > park > water/건물 > tree > roadEdge > roof/car/ink.
+ * 파랑은 UI(accent·ink)와 건물 포인트 1색에만. 빨강 계열 경고(deny)는 불가 표시 전용.
+ */
 export const tokens = {
-  bg: 0xffffff,
-  ground: 0xffffff,
-  road: 0xeef3f8,
-  roadEdge: 0xa8c0d8,
-  building: 0x5b8def,
-  buildingPointA: 0x3d6fd4,
-  buildingPointB: 0x7aa8f5,
-  car: 0x2b5ea8,
+  /** 땅: 채도 낮은 따뜻한 모래 회녹 — 순백(빈 문서) 대신 "흙바닥" */
+  bg: 0xe4dfcf,
+  ground: 0xe4dfcf,
+  /** 도로: 땅보다 확실히 밝은 따뜻한 회백 + 진한 웜그레이 테두리 */
+  road: 0xfaf7f0,
+  roadEdge: 0x8f8676,
+  /** = buildingPalette 파랑 (cars.js 두 번째 차색으로도 쓰임) */
+  building: 0x4a7bd6,
+  /** 레거시 이름 유지 — 팔레트의 코랄 / 노랑 */
+  buildingPointA: 0xef8466,
+  buildingPointB: 0xf2be45,
+  /** 집 지붕: 짙은 중립 1색 (몸체 색과 경쟁하지 않게) */
+  roof: 0x4b4a52,
+  car: 0x233a6e,
+  carAlt: 0xe3a83a,
   carWhite: 0xffffff,
+  /** UI 전용 파랑 / 남색 */
   accent: 0x1e6fff,
-  ink: 0x1a2b3c,
-  shadow: 0xe3e5e8,
-  /** --color-tree: blue-gray solid (stick + crown) */
-  tree: 0x6b8fb5,
-  water: 0xc5d9e8,
-  park: 0xd8e4f0,
+  ink: 0x14284b,
+  shadow: 0xc9c1ad,
+  /** 녹지: 짙은 녹 / 연둣빛 녹 2종 + 갈색 줄기 */
+  tree: 0x4f8f55,
+  treeAlt: 0x79a95a,
+  trunk: 0x7d5f45,
+  /** 물: 청록~하늘 */
+  water: 0x6fc0cc,
+  park: 0xb5d08f,
+  /** 경고: 불가 미리보기·이유 표시 전용. 건물 벽돌 빨강(#c24a3a)보다 밝고 선명 */
+  deny: 0xf0243f,
 };
 
 /**
- * Mix weights for building face colors (design A).
- * --building-mix-run-max: same point color streak ≤ 2.
+ * 건물 몸체 팔레트 (BRIEF 6장: 노랑·코랄·빨강·파랑 + 크림).
+ * 순서 = 노랑, 코랄, 벽돌 빨강, 파랑, 크림.
+ */
+export const buildingPalette = [
+  0xf2be45, // yellow
+  0xef8466, // coral
+  0xc24a3a, // brick red
+  0x4a7bd6, // blue (= tokens.building)
+  0xf3eddd, // cream
+];
+
+/**
+ * Mix for building face colors (design A).
+ * weights: buildingPalette 순서와 1:1 (합 1). 빨강·파랑은 조금 적게 — 한 화면 경쟁 방지.
+ * runMax: 같은 색 연속 ≤ 2. base/pointA/pointB는 레거시 키(호환용, 미사용).
  */
 export const buildingMix = {
+  weights: [0.24, 0.24, 0.14, 0.16, 0.22],
   base: 0.7,
   pointA: 0.18,
   pointB: 0.12,
   runMax: 2,
 };
 
-/** Streak state for adjacent re-roll (same point ≤ runMax). */
-let _mixLastKey = "base";
+/** Streak state for adjacent re-roll (same palette index ≤ runMax). */
+let _mixLastKey = -1;
 let _mixRun = 0;
 
 /** Orthogonal cell L — house reads clearly shorter than one cell. */
@@ -173,7 +205,7 @@ export const density = {
 
 export const CAMERA_FRUSTUM = 11;
 export const ZOOM_MIN = 5.5;
-export const ZOOM_MAX = 22;
+export const ZOOM_MAX = 32;
 export const ZOOM_WHEEL_STEP = 0.0018;
 /** --zoom-pivot: cursor — wheel zooms about world under pointer */
 export const ZOOM_PIVOT = "cursor";
@@ -261,8 +293,9 @@ export const focus = {
   ringColor: tokens.accent,
 };
 export const deny = {
-  feedback: "accent-pulse",
-  color: null,
+  /** R1: 불가 = 제한된 경고색(tokens.deny). 파랑 펄스 폐지. */
+  feedback: "deny-color",
+  color: tokens.deny,
 };
 
 /**
@@ -282,50 +315,63 @@ export const budget = {
 
 /** Hint copy (design B) — one line at a time. */
 export const copy = {
-  emptyHint: "드래그해서 도로를 그어요",
+  emptyHint: "어디서든 드래그해서 도로를 그어요",
   cameraHint: "휠로 확대·축소, 우클릭으로 이동",
+  /** 불가 이유 한 줄 (toast-fail) */
+  denyOverlap: "기존 도로와 너무 겹쳐요",
+  denyTooLong: "한 번에 그을 수 있는 최대 길이예요",
 };
 
 /**
- * Pick building face color: base 70% · point-a 18% · point-b 12%.
- * Same point key may not run longer than --building-mix-run-max (2).
- * Roof must use the same return value (caller shares one mat).
+ * Road drawing rules (R1 plan 4-2). 각도는 도, 길이는 월드 단위.
+ */
+export const roadDraw = {
+  assistStepDeg: 45,
+  assistMagnetDeg: 6,
+  minLen: CELL_L * 0.5,
+  maxLen: CELL_L * 10,
+  snapRadius: CELL_L * 0.35,
+  parallelRejectDeg: 8,
+};
+
+/** House silhouettes (× CELL_L). gable = 단층 박공, flat = 넓고 낮은 평지붕. */
+export const houseVariants = {
+  gable: { w: 0.45, d: 0.35, h: 0.35, roofH: 0.15 },
+  flat: { w: 0.6, d: 0.42, h: 0.28, roofH: 0.04 },
+};
+
+/**
+ * Pick building body color from buildingPalette (weighted by buildingMix.weights).
+ * Same color may not run longer than buildingMix.runMax (2) in a row.
+ * Signature unchanged: () → 0xRRGGBB. Roof uses tokens.roof (R1).
  */
 export function pickBuildingColor() {
-  let key = "base";
-  let color = tokens.building;
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const r = Math.random();
-    if (r < buildingMix.base) {
-      key = "base";
-      color = tokens.building;
-    } else if (r < buildingMix.base + buildingMix.pointA) {
-      key = "pointA";
-      color = tokens.buildingPointA;
-    } else {
-      key = "pointB";
-      color = tokens.buildingPointB;
-    }
-    // Only constrain point streaks — base may cluster freely.
-    if (
-      key !== "base" &&
-      key === _mixLastKey &&
-      _mixRun >= buildingMix.runMax
-    ) {
-      continue;
-    }
-    break;
+  const pal = buildingPalette;
+  const w = buildingMix.weights;
+  let total = 0;
+  for (let i = 0; i < pal.length; i++) {
+    if (i === _mixLastKey && _mixRun >= buildingMix.runMax) continue;
+    total += w[i] ?? 0;
   }
-  if (key === _mixLastKey) _mixRun += 1;
+  let r = Math.random() * total;
+  let idx = -1;
+  for (let i = 0; i < pal.length; i++) {
+    if (i === _mixLastKey && _mixRun >= buildingMix.runMax) continue;
+    idx = i;
+    r -= w[i] ?? 0;
+    if (r < 0) break;
+  }
+  if (idx < 0) idx = 0;
+  if (idx === _mixLastKey) _mixRun += 1;
   else {
-    _mixLastKey = key;
+    _mixLastKey = idx;
     _mixRun = 1;
   }
-  return color;
+  return pal[idx];
 }
 
 /** Call when wiping the city (load/clear) so streaks don't leak across maps. */
 export function resetBuildingMixRun() {
-  _mixLastKey = "base";
+  _mixLastKey = -1;
   _mixRun = 0;
 }

@@ -1,17 +1,36 @@
 :root {
-  --color-bg: #ffffff;
-  --color-road: #eef3f8;
-  --color-road-edge: #a8c0d8;
-  --color-building: #5b8def;
-  --color-building-point-a: #3d6fd4;
-  --color-building-point-b: #7aa8f5;
-  --color-car: #2b5ea8;
+  /* World palette — mirrors tokens.js (design-a, R1). BRIEF 6장 색 체계 */
+  --color-bg: #e4dfcf;
+  --color-ground: #e4dfcf;
+  --color-road: #faf7f0;
+  --color-road-edge: #8f8676;
+  --color-building: #4a7bd6;
+  --color-building-point-a: #ef8466;
+  --color-building-point-b: #f2be45;
+  --color-building-palette-1: #f2be45;
+  --color-building-palette-2: #ef8466;
+  --color-building-palette-3: #c24a3a;
+  --color-building-palette-4: #4a7bd6;
+  --color-building-palette-5: #f3eddd;
+  --color-roof: #4b4a52;
+  --color-car: #233a6e;
+  --color-car-alt: #e3a83a;
+  --color-water: #6fc0cc;
+  --color-park: #b5d08f;
+  --color-tree: #4f8f55;
+  --color-tree-alt: #79a95a;
+  --color-trunk: #7d5f45;
+  --color-deny: #f0243f;
+
+  /* UI palette — 파랑 · 흰 · 남색 only (+ deny as point) */
   --color-accent: #1e6fff;
-  --color-water: #c5d9e8;
-  --color-park: #d8e4f0;
-  --color-tree: #6b8fb5;
-  --color-ink: #1a2b3c;
-  --color-shadow: rgba(26, 43, 60, 0.12);
+  --color-accent-soft: rgba(30, 111, 255, 0.12);
+  --color-ink: #14284b;
+  --color-ink-soft: rgba(20, 40, 75, 0.72);
+  --color-panel: rgba(255, 255, 255, 0.92);
+  --color-panel-line: rgba(20, 40, 75, 0.12);
+  --color-shadow: rgba(20, 40, 75, 0.12);
+  --color-world-shadow: #c9c1ad; /* tokens.shadow */
 
   --building-mix-base: 0.7;
   --building-mix-point-a: 0.18;
@@ -25,7 +44,9 @@
   --density-tree-per-empty: 0.2;
   --density-tree-near-park: 0.45;
 
-  --snap-angle: 45deg;
+  /* R1: free angle + magnet assist (tokens.roadDraw) */
+  --snap-assist-step: 45deg;
+  --snap-assist-magnet: 6deg;
 
   --motion-ease: cubic-bezier(0.22, 0.9, 0.3, 1);
   --motion-road-preview: 140ms;
@@ -46,9 +67,11 @@
   --motion-snap-deny: 140ms;
   --motion-snap-deny-settle: 120ms;
   --motion-snap-deny-nudge: 2px;
+  --motion-toast-in: 160ms;
+  --motion-toast-out: 140ms;
   --motion-reduce-cap: 80ms;
   --motion-reduce-off: 0ms;
-  --copy-empty-hint: "드래그해서 도로를 그어요";
+  --copy-empty-hint: "어디서든 드래그해서 도로를 그어요";
   --copy-camera-hint: "휠로 확대·축소, 우클릭으로 이동";
   --budget-car-max: 40;
   --budget-house-soft: 200;
@@ -57,8 +80,9 @@
   --focus-ring-width: 1px;
   --focus-ring-color: var(--color-accent);
   --focus-ring-offset: 2px;
-  --deny-feedback: accent-pulse;
-  --deny-color: none;
+  /* R1: deny = limited warning color (plan 결정 3) */
+  --deny-feedback: deny-edge;
+  --deny-color: var(--color-deny);
 
   --hud-hit: 44px;
   --hud-icon: 24px;
@@ -163,11 +187,26 @@ body,
   position: absolute;
   left: 1rem;
   top: 1rem;
-  font-size: 1.05rem;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  color: var(--color-accent);
-  opacity: 0.9;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.8rem 0.4rem 0.6rem;
+  border-radius: 6px;
+  background: var(--color-panel);
+  box-shadow: 0 1px 0 var(--color-panel-line);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--color-ink);
+}
+
+/* Brand mark: small blue square — 파랑 포인트, 글자는 남색 */
+#hud h1::before {
+  content: "";
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  background: var(--color-accent);
 }
 
 /* Design B: corner circular button — hover 100 / press 90 / select 120 */
@@ -179,8 +218,8 @@ body,
   width: var(--hud-hit);
   height: var(--hud-hit);
   border-radius: 50%;
-  border: 1px solid var(--color-road-edge);
-  background: var(--color-bg);
+  border: 1px solid var(--color-panel-line);
+  background: var(--color-panel);
   color: var(--color-ink);
   cursor: var(--cursor-hud);
   display: grid;
@@ -211,19 +250,19 @@ body,
 }
 
 .hud-corner:hover {
-  background: var(--color-road);
+  background: #ffffff;
   transform: scale(1.04);
 }
 
 .hud-corner:active {
-  background: var(--color-road);
+  background: var(--color-accent-soft);
   color: var(--color-accent);
   transform: scale(0.94);
   transition-duration: var(--motion-button);
 }
 
 .hud-corner.is-selected {
-  background: var(--color-bg);
+  background: var(--color-panel);
   color: var(--color-accent);
   border-color: var(--color-accent);
   transform: scale(1);
@@ -251,6 +290,11 @@ body,
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--color-ink);
+  white-space: nowrap;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  background: var(--color-panel);
+  box-shadow: 0 1px 2px var(--color-shadow);
   opacity: 0;
   transform: translate(-50%, 6px);
   transition:
@@ -265,13 +309,14 @@ body,
 .camera-hint {
   top: auto;
   bottom: 1.75rem;
-  color: var(--color-ink);
+  color: var(--color-ink-soft);
+  font-size: 0.85rem;
   opacity: 0;
 }
 
 .empty-hint.is-in,
 .camera-hint.is-in {
-  opacity: 0.85;
+  opacity: 1;
   transform: translate(-50%, 0);
   transition-duration: var(--motion-empty-hint-in);
 }
@@ -284,7 +329,7 @@ body,
 .camera-hint.is-in {
   /* pulse off — design B */
   animation: none;
-  opacity: 0.7;
+  opacity: 0.9;
   transition-duration: var(--motion-camera-hint-in);
 }
 
@@ -304,21 +349,21 @@ body,
   0%,
   100% {
     color: var(--color-ink);
-    opacity: 0.85;
   }
   50% {
     color: var(--color-accent);
-    opacity: 0.45;
   }
 }
 
-/* Deny: accent flash only — no red (--deny-color: none) */
+/* Deny (R1): edge vignette in --color-deny — no full-screen flash, no glow */
 .deny-flash {
   pointer-events: none;
   position: absolute;
   z-index: var(--z-overlay);
   inset: 0;
-  background: var(--color-accent);
+  background: none;
+  box-shadow: inset 0 0 0 3px var(--color-deny),
+    inset 0 0 48px 0 rgba(240, 36, 63, 0.35);
   opacity: 0;
 }
 
@@ -335,11 +380,61 @@ body,
     opacity: 0;
   }
   40% {
-    opacity: 0.08;
+    opacity: 0.5;
   }
   100% {
     opacity: 0;
   }
+}
+
+/* Fail reason toast (plan D-B2): bottom center, one line.
+   Navy text on white pill; deny color only as a left dot. */
+.toast-fail {
+  pointer-events: none;
+  position: absolute;
+  z-index: var(--z-overlay);
+  left: 50%;
+  bottom: 4.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.55rem 1rem 0.55rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-panel-line);
+  background: #ffffff;
+  box-shadow: 0 2px 6px var(--color-shadow);
+  color: var(--color-ink);
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translate(-50%, 6px);
+  transition:
+    opacity var(--motion-toast-out) var(--motion-ease),
+    transform var(--motion-toast-out) var(--motion-ease);
+}
+
+.toast-fail::before {
+  content: "";
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--color-deny);
+}
+
+.toast-fail.is-in {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition-duration: var(--motion-toast-in);
+}
+
+.toast-fail[hidden] {
+  display: none !important;
 }
 
 /* Design B reduced-motion substitution table */
@@ -362,6 +457,13 @@ body,
     --motion-camera-hint-out: var(--motion-reduce-off);
     --motion-undo-fade: var(--motion-reduce-cap);
     --motion-redo-fade: var(--motion-reduce-cap);
+    --motion-toast-in: var(--motion-reduce-cap);
+    --motion-toast-out: var(--motion-reduce-off);
+  }
+
+  .toast-fail,
+  .toast-fail.is-in {
+    transform: translate(-50%, 0);
   }
 
   .empty-hint.is-in,

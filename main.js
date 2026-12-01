@@ -9,16 +9,11 @@ import { PropPlacer } from "./props.js";
 import { RoadNetwork } from "./roads.js";
 import { createEscController } from "./esc.js";
 import { createShortcutGate } from "./shortcuts.js";
-import {
-  cellLengthForAngle,
-  resolveStrokeStart,
-  snapAngleRad,
-  snapSegmentWithConnect,
-} from "./snap.js";
+import { isCommittable, resolveStrokeStart, snapStroke } from "./snap.js";
+import * as T from "./tokens.js";
 import {
   CAMERA_FRUSTUM,
   CELL_L,
-  MAX_CELLS,
   PAN_CLAMP_EMPTY_HALF,
   PAN_CLAMP_KEEP_FRAC,
   ZOOM_MAX,
@@ -83,7 +78,7 @@ const denyFlash = document.getElementById("deny-flash");
 const CAMERA_HINT_KEY = "bluecity-camera-hint-seen";
 let cameraHintArmed = false;
 wireHints();
-wireHud();
+// R1: #hud-menu hidden this round (R2 brings it back with real actions).
 wireHistoryKeys();
 
 const history = new StrokeHistory({
@@ -112,11 +107,24 @@ const hitPoint = new THREE.Vector3();
 
 let drawing = false;
 let start = null;
+/** resolveStrokeStart() result for the active stroke. */
+let startInfo = null;
 let lastSnapped = null;
+/** Last pointer world point while drawing (Shift re-evaluates preview). */
+let lastPointerWorld = null;
+let shiftDown = false;
+let lastStatus = "ok";
+
+/** R1 A5: fail reasons (copy tokens, code fallbacks while design lands). */
+const COPY_OVERLAP = T.copy?.denyOverlap ?? "기존 도로와 너무 겹쳐요";
+const COPY_TOO_LONG = T.copy?.denyTooLong ?? "한 번에 그을 수 있는 최대 길이예요";
+const TOAST_MS = 1500;
+const toastEl = document.getElementById("toast-fail");
+let toastTimer = 0;
+let toastHideTimer = 0;
 /** Space+drag pan — cursor-space-hides-draw; pan-while-drawing false. */
 let spaceDown = false;
 let hudHover = false;
-let wasOverLimit = false;
 /** Active map tool — Esc falls back to --esc-default-tool (select). */
 let activeTool = "draw";
 /** Selected segment ids/refs (outline). Esc clears before tool step. */
@@ -197,12 +205,7 @@ function applyZoomPivot() {
   lookAt.x += dx;
   lookAt.z += dz;
   applyLookAt();
-  const b = panBounds();
-  if (b) {
-    lookAt.x = Math.min(b.maxX, Math.max(b.minX, lookAt.x));
-    lookAt.z = Math.min(b.maxZ, Math.max(b.minZ, lookAt.z));
-    applyLookAt();
-  }
+  // R1 A6: no hard clamp here — pan.update() eases back into bounds.
 }
 
 function applyLookAt() {
@@ -286,6 +289,7 @@ const pan = createPanController({
     applyLookAt();
   },
   spaceHeld: () => spaceDown && !drawing,
+  isSuspended: () => drawing,
 });
 
 const cursors = createCursorController({
@@ -319,6 +323,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (pan.onPointerDown(e)) {
     canvas.setPointerCapture(e.pointerId);
     if (e.button === 2) dismissCameraHint("pan-right");
+    roads.setAttachMarkers([]);
     cursors.refresh();
     return;
   }
@@ -327,17 +332,16 @@ canvas.addEventListener("pointerdown", (e) => {
   if (activeTool !== "draw") return;
   const p = worldFromEvent(e);
   if (!p) return;
-  const resolved = resolveStrokeStart(p, roads.segments);
-  if (!resolved) {
-    pulseDeny("attach");
-    return;
-  }
-  hideEmptyHint();
+  // R1 A2: start anywhere — road end → road body → free (never denied).
+  startInfo = resolveStrokeStart(p, roads.segments);
   canvas.setPointerCapture(e.pointerId);
   drawing = true;
-  start = resolved.start;
+  start = startInfo.start;
   lastSnapped = null;
-  wasOverLimit = false;
+  lastPointerWorld = p;
+  shiftDown = e.shiftKey;
+  lastStatus = "ok";
+  roads.setAttachMarkers(startInfo.attached ? [start] : []);
   cursors.refresh();
 });
 
@@ -346,18 +350,21 @@ canvas.addEventListener("pointermove", (e) => {
     cursors.refresh();
     return;
   }
+  const p = worldFromEvent(e);
   if (!drawing || !start) {
+    updateHoverMarker(p);
     cursors.refresh();
     return;
   }
-  const p = worldFromEvent(e);
   if (!p) return;
-  lastSnapped = snapSegmentWithConnect(start, p, roads.segments);
-  const overLimit = isStrokeOverLimit(start, p);
-  if (overLimit && !wasOverLimit) cursors.pulseDeny(motion.denyPulseMs);
-  wasOverLimit = overLimit;
-  roads.setPreview(start, lastSnapped, { overLimit });
+  lastPointerWorld = p;
+  shiftDown = e.shiftKey;
+  updateStrokePreview();
   cursors.refresh();
+});
+
+canvas.addEventListener("pointerleave", () => {
+  if (!drawing) roads.setAttachMarkers([]);
 });
 
 canvas.addEventListener("pointerup", (e) => {
@@ -368,40 +375,88 @@ canvas.addEventListener("pointerup", (e) => {
   }
   if (!drawing) return;
   drawing = false;
-  const p = worldFromEvent(e) || (lastSnapped && lastSnapped.end);
+  const p = worldFromEvent(e) || lastPointerWorld;
   if (start && p) {
-    const snapped = snapSegmentWithConnect(start, p, roads.segments);
-    if (!snapped || snapped.cells < 1) {
+    const snapped = snapStroke(start, p, roads.segments, { shift: e.shiftKey });
+    if (snapped.status === "overlap") {
+      // R1 A5: red preview already showed — say why, commit nothing.
       pulseDeny("snap");
-    } else {
-      const seg = roads.commit(start, snapped);
-      if (seg) {
-        const carsBefore = cars.cars.length;
-        cars.onRoadAdded(seg, roads);
-        const newCars = cars.cars.slice(carsBefore);
-        // fillBesideSegment already gap-fills near this stroke.
-        const placed = placer.fillBesideSegment(seg);
-        history.pushStroke(seg, placed, newCars);
-        queueCameraHintAfterStroke();
-      }
+      showFailToast(COPY_OVERLAP);
+    } else if (isCommittable(snapped)) {
+      commitStroke(start, snapped);
     }
+    // tooShort (plain click) → quietly ignored.
   }
-  start = null;
-  lastSnapped = null;
-  wasOverLimit = false;
-  roads.clearPreview();
+  endStroke();
+  updateHoverMarker(p);
   cursors.refresh();
 });
 
 canvas.addEventListener("pointercancel", () => {
   pan.cancel();
   drawing = false;
-  start = null;
-  lastSnapped = null;
-  wasOverLimit = false;
-  roads.clearPreview();
+  endStroke();
   cursors.refresh();
 });
+
+function endStroke() {
+  start = null;
+  startInfo = null;
+  lastSnapped = null;
+  lastPointerWorld = null;
+  lastStatus = "ok";
+  roads.clearPreview();
+  roads.setAttachMarkers([]);
+}
+
+/** Recompute preview from start + last pointer (+ Shift lock). */
+function updateStrokePreview() {
+  if (!drawing || !start || !lastPointerWorld) return;
+  lastSnapped = snapStroke(start, lastPointerWorld, roads.segments, {
+    shift: shiftDown,
+  });
+  const status = lastSnapped.status;
+  if (status !== lastStatus) {
+    if (status === "overlap") {
+      cursors.pulseDeny(motion.denyPulseMs);
+      showFailToast(COPY_OVERLAP);
+    } else if (status === "overLimit") {
+      cursors.pulseDeny(motion.denyPulseMs);
+      showFailToast(COPY_TOO_LONG);
+    }
+    lastStatus = status;
+  }
+  if (lastSnapped.length > CELL_L * 0.08) hideEmptyHint();
+  roads.setPreview(start, lastSnapped);
+  roads.setAttachMarkers([
+    startInfo?.attached ? start : null,
+    lastSnapped.attach ? lastSnapped.end : null,
+  ]);
+}
+
+/** Not drawing: highlight where a stroke would attach. */
+function updateHoverMarker(p) {
+  if (!p || pan.active || activeTool !== "draw" || !roads.segments.length) {
+    roads.setAttachMarkers([]);
+    return;
+  }
+  const hit = resolveStrokeStart(p, roads.segments);
+  roads.setAttachMarkers(hit.attached ? [hit.start] : []);
+}
+
+/** R1 A7 commit flow (dev-b contract; tolerant while dev-b lands). */
+function commitStroke(from, snapped) {
+  const seg = roads.commit(from, snapped);
+  if (!seg) return null;
+  const displaced = placer.displaceAlong ? placer.displaceAlong(seg) || [] : [];
+  const carsBefore = cars.cars.length;
+  const ret = cars.onRoadAdded(seg, roads);
+  const newCars = Array.isArray(ret) ? ret : cars.cars.slice(carsBefore);
+  const placed = placer.fillBesideSegment(seg) || [];
+  history.pushStroke(seg, placed, newCars, displaced);
+  queueCameraHintAfterStroke();
+  return seg;
+}
 
 /** Design B: empty-map + first-run camera hints (queue max 1). */
 function wireHints() {
@@ -489,18 +544,8 @@ function hideCameraHint(immediate) {
   setTimeout(done, motion.emptyHintOutMs + 40);
 }
 
-/** Over MAX_CELLS drag along snapped ray → snap-deny feedback. */
-function isStrokeOverLimit(from, pointer) {
-  const dx = pointer.x - from.x;
-  const dz = pointer.z - from.z;
-  const angle = snapAngleRad(Math.atan2(dz, dx));
-  const cell = cellLengthForAngle(angle);
-  const projected = Math.max(0, dx * Math.cos(angle) + dz * Math.sin(angle));
-  return projected > MAX_CELLS * cell * 1.02;
-}
-
 /**
- * Accent-only deny — no red.
+ * Deny edge pulse (R1: --color-deny via styles.css).
  * kind "snap" → 140ms snap-deny; otherwise general deny-pulse 180ms.
  */
 function pulseDeny(kind = "general") {
@@ -518,13 +563,37 @@ function pulseDeny(kind = "general") {
   cursors.pulseDeny(ms);
 }
 
+/** R1 A5: one-line fail reason, auto-hides after ~1.5s. */
+function showFailToast(text) {
+  if (!toastEl || !text) return;
+  clearTimeout(toastTimer);
+  clearTimeout(toastHideTimer);
+  toastEl.textContent = text;
+  toastEl.hidden = false;
+  toastEl.classList.remove("is-in");
+  void toastEl.offsetWidth;
+  toastEl.classList.add("is-in");
+  toastTimer = setTimeout(hideFailToast, TOAST_MS);
+}
+
+function hideFailToast() {
+  if (!toastEl) return;
+  clearTimeout(toastTimer);
+  toastEl.classList.remove("is-in");
+  clearTimeout(toastHideTimer);
+  toastHideTimer = setTimeout(() => {
+    if (!toastEl.classList.contains("is-in")) toastEl.hidden = true;
+  }, 200);
+}
+
 function dismissToast() {
   toastUntil = 0;
   if (denyFlash) {
     denyFlash.classList.remove("is-pulse", "is-snap-deny");
   }
-  const toastEl = document.getElementById("toast-fail");
   if (toastEl) {
+    clearTimeout(toastTimer);
+    clearTimeout(toastHideTimer);
     toastEl.hidden = true;
     toastEl.classList.remove("is-in");
   }
@@ -533,23 +602,6 @@ function dismissToast() {
 function setActiveTool(tool) {
   activeTool = tool;
   cursors.refresh();
-}
-
-/** Minimal HUD: corner menu — focus-ring tokens + --cursor-hud. */
-function wireHud() {
-  const btn = document.getElementById("hud-menu");
-  if (!btn) return;
-  btn.addEventListener("click", () => {
-    btn.classList.toggle("is-selected");
-  });
-  btn.addEventListener("pointerenter", () => {
-    hudHover = true;
-    cursors.refresh();
-  });
-  btn.addEventListener("pointerleave", () => {
-    hudHover = false;
-    cursors.refresh();
-  });
 }
 
 function wireHistoryKeys() {
@@ -568,7 +620,6 @@ function wireHistoryKeys() {
     allows: (e) => gate.allows(e),
     hasToast: () => {
       if (performance.now() < toastUntil) return true;
-      const toastEl = document.getElementById("toast-fail");
       return !!(toastEl && !toastEl.hidden && toastEl.classList.contains("is-in"));
     },
     dismissToast,
@@ -598,6 +649,11 @@ function wireHistoryKeys() {
     // --shortcut-key-repeat: ignore
     if (gate.isRepeat(e)) return;
 
+    if (e.key === "Shift" && drawing) {
+      shiftDown = true;
+      updateStrokePreview();
+      return;
+    }
     if (e.code === "Space") {
       e.preventDefault();
       spaceDown = true;
@@ -617,6 +673,11 @@ function wireHistoryKeys() {
     }
   });
   window.addEventListener("keyup", (e) => {
+    if (e.key === "Shift" && drawing) {
+      shiftDown = false;
+      updateStrokePreview();
+      return;
+    }
     if (e.code !== "Space") return;
     // Always clear Space on keyup (even if IME just ended)
     spaceDown = false;
@@ -637,6 +698,8 @@ function frame(now) {
     zoomPivot = null;
   }
   pan.update(dt);
+  // Undo can empty the map under a lingering hover marker.
+  if (!drawing && roads.segments.length === 0) roads.setAttachMarkers([]);
   roads.update(dt);
   cars.update(dt, roads);
   renderer.render(scene, camera);
