@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Team Board</title>
+<style>
+  :root {
+    --bg: #f5f8fd; --card: #ffffff; --ink: #14284b; --muted: #6b7a93;
+    --line: #dfe6f1; --blue: #1e6fff; --done: #2e9d6a; --idle: #a2a7af; --warn: #e0a100;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0d1626; --card: #15213a; --ink: #e6edf9; --muted: #8ea0bf;
+      --line: #24344f; --blue: #5b95ff; --done: #4cc38a; --idle: #66738a; --warn: #f0c040; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.5 system-ui, "Malgun Gothic", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 16px 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .name { font-weight: 700; font-size: 15px; }
+  .model { font-size: 11px; color: var(--muted); }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; color: #fff; white-space: nowrap; }
+  .pill.run { background: var(--blue); } .pill.done { background: var(--done); }
+  .pill.idle { background: var(--idle); } .pill.stale { background: var(--warn); }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; margin: 10px 0 8px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--blue); transition: width .4s; }
+  .card.done .bar > i { background: var(--done); }
+  .msg { min-height: 2.8em; word-break: break-word; }
+  .time { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  td { padding: 7px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+  tr:first-child td { border-top: 0; }
+  td.t { color: var(--muted); white-space: nowrap; width: 1%; font-variant-numeric: tabular-nums; }
+  td.a { font-weight: 600; white-space: nowrap; width: 1%; }
+  .empty { color: var(--muted); padding: 12px; }
+  @media (max-width: 520px) { td.t { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Blue City 팀 상태판</h1>
+    <span class="sub" id="meta">불러오는 중…</span>
+  </header>
+  <div class="grid" id="cards"></div>
+  <h2>최근 활동</h2>
+  <table id="log"><tbody></tbody></table>
+</main>
+<script>
+const ROLES = [
+  { id: "director", name: "디렉터", model: "Opus" },
+  { id: "dev", name: "개발자", model: "Opus" },
+  { id: "design", name: "디자이너", model: "Sonnet" },
+  { id: "test", name: "테스터", model: "Sonnet" },
+];
+const STALE_MIN = 10;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function parse(text) {
+  // line format: YYYY-MM-DD HH:MM:SS|agent|pct|message   (pct: 0-100, or "idle")
+  return text.split(/\r?\n/).filter(Boolean).map(l => {
+    const [t, agent, pct, ...rest] = l.split("|");
+    return { t, agent: (agent || "").trim(), pct: (pct || "").trim(), msg: rest.join("|").trim() };
+  }).filter(e => e.agent);
+}
+
+function ago(t) {
+  const d = new Date(t.replace(" ", "T"));
+  if (isNaN(d)) return "";
+  const m = Math.round((Date.now() - d) / 60000);
+  return m < 1 ? "방금" : m < 60 ? `${m}분 전` : `${Math.floor(m / 60)}시간 전`;
+}
+
+function render(entries) {
+  const latest = {};
+  for (const e of entries) latest[e.agent] = e;
+  document.getElementById("cards").innerHTML = ROLES.map(r => {
+    const e = latest[r.id];
+    let state = "idle", label = "대기", pct = 0;
+    if (e) {
+      pct = e.pct === "idle" ? 0 : Math.max(0, Math.min(100, +e.pct || 0));
+      const mins = (Date.now() - new Date(e.t.replace(" ", "T"))) / 60000;
+      if (e.pct === "idle") { state = "idle"; label = "대기"; }
+      else if (pct >= 100) { state = "done"; label = "완료"; }
+      else if (mins > STALE_MIN) { state = "stale"; label = "응답 없음?"; }
+      else { state = "run"; label = "작업 중"; }
+    }
+    return `<div class="card ${state}">
+      <div class="row"><span><span class="name">${r.name}</span> <span class="model">${r.model}</span></span>
+      <span class="pill ${state}">${label}</span></div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="msg">${e ? esc(e.msg) : "아직 기록 없음"}</div>
+      <div class="time">${e ? esc(e.t.slice(11)) + " · " + ago(e.t) + " · " + pct + "%" : ""}</div>
+    </div>`;
+  }).join("");
+
+  const names = Object.fromEntries(ROLES.map(r => [r.id, r.name]));
+  const rows = entries.slice(-40).reverse().map(e =>
+    `<tr><td class="t">${esc(e.t.slice(11))}</td><td class="a">${esc(names[e.agent] || e.agent)}</td><td>${esc(e.msg)}</td></tr>`).join("");
+  document.querySelector("#log tbody").innerHTML = rows || `<tr><td class="empty">기록 없음</td></tr>`;
+}
+
+async function tick() {
+  try {
+    const res = await fetch("status.log?ts=" + Date.now(), { cache: "no-store" });
+    const text = res.ok ? await res.text() : "";
+    render(parse(text));
+    document.getElementById("meta").textContent = "3초마다 자동 갱신 · 마지막 " + new Date().toLocaleTimeString("ko-KR");
+  } catch {
+    document.getElementById("meta").textContent = "status.log를 읽지 못했어요 (게임 서버가 켜져 있는지 확인)";
+  }
+}
+tick();
+setInterval(tick, 3000);
+</script>
+</body>
+</html>

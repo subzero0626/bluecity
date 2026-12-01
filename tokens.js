@@ -12,34 +12,41 @@
  * 파랑은 UI(accent·ink)와 건물 포인트 1색에만. 빨강 계열 경고(deny)는 불가 표시 전용.
  */
 export const tokens = {
-  /** 땅: 채도 낮은 따뜻한 모래 회녹 — 순백(빈 문서) 대신 "흙바닥" */
-  bg: 0xe4dfcf,
-  ground: 0xe4dfcf,
-  /** 도로: 땅보다 확실히 밝은 따뜻한 회백 + 진한 웜그레이 테두리 */
-  road: 0xfaf7f0,
-  roadEdge: 0x8f8676,
-  /** = buildingPalette 파랑 (cars.js 두 번째 차색으로도 쓰임) */
-  building: 0x4a7bd6,
-  /** 레거시 이름 유지 — 팔레트의 코랄 / 노랑 */
-  buildingPointA: 0xef8466,
-  buildingPointB: 0xf2be45,
-  /** 집 지붕: 짙은 중립 1색 (몸체 색과 경쟁하지 않게) */
-  roof: 0x4b4a52,
-  car: 0x233a6e,
-  carAlt: 0xe3a83a,
+  /** R2 사용자 지시: 바닥은 순백 */
+  bg: 0xffffff,
+  ground: 0xffffff,
+  /** 도로: 옅은 중성 회색 + 한 단계 진한 회색 윤곽 (흰 바닥과 확실히 구분) */
+  road: 0xd9dce1,
+  roadEdge: 0xa2a7af,
+  /** 건물 몸체: 흰~옅은 파랑 (벽 옆면 명암은 materials.propShade) */
+  building: 0xcddff6,
+  buildingPointA: 0xdce8fa,
+  buildingPointB: 0xeaf1fc,
+  /** 박공 지붕 진한 파랑 / 평지붕 중간 파랑 */
+  roof: 0x3b5f9c,
+  roofFlat: 0x7094c8,
+  car: 0x1b2f5e,
+  /** 회색 도로 위에서 보이는 중간 파랑 (흰 차 금지) */
+  carAlt: 0x5686cc,
   carWhite: 0xffffff,
   /** UI 전용 파랑 / 남색 */
   accent: 0x1e6fff,
   ink: 0x14284b,
-  shadow: 0xc9c1ad,
-  /** 녹지: 짙은 녹 / 연둣빛 녹 2종 + 갈색 줄기 */
-  tree: 0x4f8f55,
-  treeAlt: 0x79a95a,
-  trunk: 0x7d5f45,
-  /** 물: 청록~하늘 */
-  water: 0x6fc0cc,
-  park: 0xb5d08f,
-  /** 경고: 불가 미리보기·이유 표시 전용. 건물 벽돌 빨강(#c24a3a)보다 밝고 선명 */
+  /** 격자 칸 점·눈금 기본색 */
+  snapDot: 0x1e6fff,
+  /** 격자(드래그 중에만): 칸 점 / 칸 선 / 페이드 ms (named export 와 동일 값) */
+  gridDot: 0x8fa6c8,
+  gridLine: 0xe3e9f2,
+  gridFadeMs: 160,
+  /** 그림자: 흰 바닥 위 아주 옅은 파랑 회색 */
+  shadow: 0xdde4ef,
+  /** 녹지·물: 파랑 단색 명암 */
+  tree: 0x41679f,
+  treeAlt: 0x6d8fbe,
+  trunk: 0x1f3555,
+  water: 0x9dbde6,
+  park: 0xc6d8f0,
+  /** 경고: 유일한 비파랑 색, 불가 표시 전용 */
   deny: 0xf0243f,
 };
 
@@ -48,11 +55,9 @@ export const tokens = {
  * 순서 = 노랑, 코랄, 벽돌 빨강, 파랑, 크림.
  */
 export const buildingPalette = [
-  0xf2be45, // yellow
-  0xef8466, // coral
-  0xc24a3a, // brick red
-  0x4a7bd6, // blue (= tokens.building)
-  0xf3eddd, // cream
+  0xeaf1fc, // 거의 흰 파랑
+  0xdce8fa, // 옅은 파랑
+  0xcddff6, // 한 단계 진한 옅은 파랑 (= tokens.building)
 ];
 
 /**
@@ -61,7 +66,7 @@ export const buildingPalette = [
  * runMax: 같은 색 연속 ≤ 2. base/pointA/pointB는 레거시 키(호환용, 미사용).
  */
 export const buildingMix = {
-  weights: [0.24, 0.24, 0.14, 0.16, 0.22],
+  weights: [0.34, 0.36, 0.30],
   base: 0.7,
   pointA: 0.18,
   pointB: 0.12,
@@ -92,7 +97,7 @@ export const SIZE_TREE_CROWN = CELL_L * 0.18;
 
 export const ANGLE_STEP_DEG = 45;
 export const MIN_CELLS = 1;
-export const MAX_CELLS = 3;
+export const MAX_CELLS = 6;
 /** --attach-hit-pad 0.2L — end/edge join snap radius */
 export const ATTACH_HIT_PAD = CELL_L * 0.2;
 export const CONNECT_RADIUS = ATTACH_HIT_PAD;
@@ -203,10 +208,12 @@ export const density = {
   surfacePerStrokeMax: 1,
 };
 
-export const CAMERA_FRUSTUM = 11;
+export const CAMERA_FRUSTUM = 15;
 export const ZOOM_MIN = 5.5;
 export const ZOOM_MAX = 32;
 export const ZOOM_WHEEL_STEP = 0.0018;
+/** 휠 1틱 배율 (틱 단위 줌) */
+export const ZOOM_WHEEL_FACTOR = 1.12;
 /** --zoom-pivot: cursor — wheel zooms about world under pointer */
 export const ZOOM_PIVOT = "cursor";
 /** --zoom-multitouch: false — wheel only */
@@ -315,11 +322,14 @@ export const budget = {
 
 /** Hint copy (design B) — one line at a time. */
 export const copy = {
-  emptyHint: "어디서든 드래그해서 도로를 그어요",
+  emptyHint: "드래그해서 첫 도로를 그어요",
   cameraHint: "휠로 확대·축소, 우클릭으로 이동",
   /** 불가 이유 한 줄 (toast-fail) */
   denyOverlap: "기존 도로와 너무 겹쳐요",
-  denyTooLong: "한 번에 그을 수 있는 최대 길이예요",
+  denyTooLong: "한 번에 6칸까지 그을 수 있어요",
+  denyStartOffRoad: "기존 도로 위의 점에서 시작해요",
+  denyOffGrid: "칸 점이 아닌 곳에서는 교차할 수 없어요",
+  hintAfterFirst: "이제 도로 위의 점에서 이어 그어요",
 };
 
 /**
@@ -332,6 +342,31 @@ export const roadDraw = {
   maxLen: CELL_L * 10,
   snapRadius: CELL_L * 0.35,
   parallelRejectDeg: 8,
+  /* R2 칸 규칙 */
+  maxCells: 6,
+  minCells: 1,
+  startSnapRadius: CELL_L * 0.45,
+  hoverDotRange: CELL_L * 1.5,
+  previewOpacity: 0.5,
+  tickRadius: CELL_L * 0.06,
+  overFlashMs: 600,
+};
+
+/**
+ * 격자(드래그 중에만 표시). 흰 바닥 위에서 은은하게.
+ * gridDot/gridLine: 0xRRGGBB, gridFadeMs: 나타남·사라짐 시간.
+ * gridDotRadius ×CELL_L, gridDotOpacity/gridLineOpacity: 권장 불투명도.
+ */
+export const gridDot = 0x8fa6c8;
+export const gridLine = 0xe3e9f2;
+export const gridFadeMs = 160;
+export const gridStyle = {
+  dot: gridDot,
+  line: gridLine,
+  fadeMs: gridFadeMs,
+  dotRadius: CELL_L * 0.04,
+  dotOpacity: 0.9,
+  lineOpacity: 0.7,
 };
 
 /** House silhouettes (× CELL_L). gable = 단층 박공, flat = 넓고 낮은 평지붕. */

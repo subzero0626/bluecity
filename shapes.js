@@ -23,6 +23,7 @@ const HOUSE_VARIANTS = {
   ...(T.houseVariants || {}),
 };
 const ROOF = T.tokens.roof ?? null;
+const ROOF_FLAT = T.tokens.roofFlat ?? ROOF;
 const TRUNK = T.tokens.trunk ?? T.tokens.tree;
 const TREE_ALT = T.tokens.treeAlt ?? T.tokens.tree;
 
@@ -67,7 +68,7 @@ export function makeHouse(variant) {
   } else {
     const ew = w * 1.06;
     const ed = d * 1.08;
-    const eave = new THREE.Mesh(new THREE.BoxGeometry(ew, roofH, ed), roofMat);
+    const eave = new THREE.Mesh(new THREE.BoxGeometry(ew, roofH, ed), propMat(ROOF_FLAT ?? face));
     eave.position.y = h + roofH / 2;
     group.add(eave);
     halfW = ew / 2;

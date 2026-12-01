@@ -1,25 +1,28 @@
 :root {
   /* World palette — mirrors tokens.js (design-a, R1). BRIEF 6장 색 체계 */
-  --color-bg: #e4dfcf;
-  --color-ground: #e4dfcf;
-  --color-road: #faf7f0;
-  --color-road-edge: #8f8676;
-  --color-building: #4a7bd6;
-  --color-building-point-a: #ef8466;
-  --color-building-point-b: #f2be45;
-  --color-building-palette-1: #f2be45;
-  --color-building-palette-2: #ef8466;
-  --color-building-palette-3: #c24a3a;
-  --color-building-palette-4: #4a7bd6;
-  --color-building-palette-5: #f3eddd;
-  --color-roof: #4b4a52;
-  --color-car: #233a6e;
-  --color-car-alt: #e3a83a;
-  --color-water: #6fc0cc;
-  --color-park: #b5d08f;
-  --color-tree: #4f8f55;
-  --color-tree-alt: #79a95a;
-  --color-trunk: #7d5f45;
+  --color-bg: #ffffff;
+  --color-ground: #ffffff;
+  --color-road: #d9dce1;
+  --color-road-edge: #a2a7af;
+  --color-building: #cddff6;
+  --color-building-point-a: #dce8fa;
+  --color-building-point-b: #eaf1fc;
+  --color-building-palette-1: #eaf1fc;
+  --color-building-palette-2: #dce8fa;
+  --color-building-palette-3: #cddff6;
+  --color-roof: #3b5f9c;
+  --color-roof-flat: #7094c8;
+  --color-car: #1b2f5e;
+  --color-car-alt: #5686cc;
+  --color-water: #9dbde6;
+  --color-park: #c6d8f0;
+  --color-tree: #41679f;
+  --color-tree-alt: #6d8fbe;
+  --color-trunk: #1f3555;
+  --color-snap-dot: #1e6fff;
+  --color-grid-dot: #8fa6c8;
+  --color-grid-line: #e3e9f2;
+  --grid-fade: 160ms;
   --color-deny: #f0243f;
 
   /* UI palette — 파랑 · 흰 · 남색 only (+ deny as point) */
@@ -30,7 +33,7 @@
   --color-panel: rgba(255, 255, 255, 0.92);
   --color-panel-line: rgba(20, 40, 75, 0.12);
   --color-shadow: rgba(20, 40, 75, 0.12);
-  --color-world-shadow: #c9c1ad; /* tokens.shadow */
+  --color-world-shadow: #dde4ef; /* tokens.shadow */
 
   --building-mix-base: 0.7;
   --building-mix-point-a: 0.18;
@@ -434,6 +437,33 @@ body,
 }
 
 .toast-fail[hidden] {
+  display: none !important;
+}
+
+/* 칸 수 표시 n / 6 (포인터 오른쪽 위; 위치는 dev가 left/top 지정) */
+.draw-count {
+  pointer-events: none;
+  position: absolute;
+  z-index: var(--z-overlay);
+  transform: translate(14px, -26px);
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-panel-line);
+  background: #ffffff;
+  box-shadow: 0 1px 4px var(--color-shadow);
+  color: var(--color-ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.draw-count.is-over {
+  border-color: var(--color-deny);
+}
+
+.draw-count[hidden] {
   display: none !important;
 }
 

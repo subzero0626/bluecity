@@ -16,6 +16,9 @@ const PREVIEW_Y = ROAD_Y + 0.05;
 const MARK_Y = ROAD_Y + 0.09;
 const ACCENT = tokens.accent;
 const DENY = tokens.deny ?? 0xe5484d;
+const SNAP_DOT = tokens.snapDot ?? ACCENT;
+const TICK_R = T.roadDraw?.tickRadius ?? T.CELL_L * 0.06;
+const OVER_FLASH_MS = T.roadDraw?.overFlashMs ?? 600;
 
 /**
  * Rect segments + ref-counted round joints (ends · links · crossings).
@@ -57,6 +60,16 @@ export class RoadNetwork {
     // Attach highlight (start / end / hover) — small accent ring + dot.
     this._markers = [makeMarker(), makeMarker()];
     for (const m of this._markers) this.group.add(m);
+    // Cell dots (hover start points / ruler ticks) — pooled.
+    this._dots = [];
+    this._dotGeo = new THREE.CircleGeometry(TICK_R, 14);
+    this._dotMat = mapMat(SNAP_DOT, { transparent: true, opacity: 0.9, depthTest: false, depthWrite: false });
+    this._dotDenyMat = mapMat(DENY, { transparent: true, opacity: 0.95, depthTest: false, depthWrite: false });
+    // Red ring that lingers where an over-limit stroke was cut.
+    this._flash = makeMarker(DENY);
+    this._flash.children[1].visible = false;
+    this.group.add(this._flash);
+    this._flashT = -1;
 
     this._jointByKey = new Map();
 
@@ -105,15 +118,14 @@ export class RoadNetwork {
       bx: snapped.end.x,
       bz: snapped.end.z,
     };
-    if (!this.preview.visible) {
-      Object.assign(this._previewState, this._previewTarget);
-    }
+    // Snap hard (no interpolation): direction changes jump cell to cell.
+    Object.assign(this._previewState, this._previewTarget);
     this.preview.visible = true;
     const status = snapped.status || "ok";
     const overLimit = status === "overLimit";
     if (
       (overLimit && !this._overLimit) ||
-      (status === "overlap" && this._previewStatus !== "overlap")
+      ((status === "overlap" || status === "offGrid") && this._previewStatus !== status)
     ) {
       this.triggerSnapDeny();
     }
@@ -136,17 +148,47 @@ export class RoadNetwork {
    * Attach highlight. points: up to 2 {x,z} (null hides).
    * Used for hover (not drawing) and for attached start / end while drawing.
    */
-  setAttachMarkers(points = []) {
+  setAttachMarkers(points = [], { denyEnd = false } = {}) {
     for (let i = 0; i < this._markers.length; i++) {
       const m = this._markers[i];
       const p = points[i];
       if (p) {
         m.position.set(p.x, MARK_Y, p.z);
         m.visible = true;
+        m.userData.mat.color.setHex(i === 1 && denyEnd ? DENY : ACCENT);
       } else {
         m.visible = false;
       }
     }
+  }
+
+  /** Small dots on cell points. deny=true colors them with tokens.deny. */
+  setDots(points = [], deny = false) {
+    while (this._dots.length < points.length) {
+      const d = new THREE.Mesh(this._dotGeo, this._dotMat);
+      d.rotation.x = -Math.PI / 2;
+      d.renderOrder = T.zWorld?.overlay ?? 7;
+      this.group.add(d);
+      this._dots.push(d);
+    }
+    for (let i = 0; i < this._dots.length; i++) {
+      const d = this._dots[i];
+      const p = points[i];
+      if (p) {
+        d.position.set(p.x, MARK_Y - 0.01, p.z);
+        d.material = deny ? this._dotDenyMat : this._dotMat;
+        d.visible = true;
+      } else {
+        d.visible = false;
+      }
+    }
+  }
+
+  /** Red ring at a cut end for overFlashMs. */
+  flashOver(p) {
+    this._flash.position.set(p.x, MARK_Y + 0.01, p.z);
+    this._flash.visible = true;
+    this._flashT = 0;
   }
 
   commit(start, snapped) {
@@ -154,6 +196,7 @@ export class RoadNetwork {
     const end = { ...snapped.end };
     const length = Math.hypot(end.x - start.x, end.z - start.z);
     const angle = Math.atan2(end.z - start.z, end.x - start.x);
+    const diagonal = !!snapped.diagonal;
     const mid = midpoint(start, end);
     const angleY = -angle;
     const crossings = segmentCrossings(start, end, this.segments);
@@ -172,8 +215,8 @@ export class RoadNetwork {
       end,
       angle,
       length,
-      cells: Math.max(1, Math.round(length / T.CELL_L)),
-      diagonal: !!snapped.diagonal,
+      cells: snapped.cells || Math.max(1, Math.round(length / (diagonal ? T.CELL_L * Math.SQRT2 : T.CELL_L))),
+      diagonal,
       crossings,
       mesh,
       batchIds: ids,
@@ -189,6 +232,16 @@ export class RoadNetwork {
   }
 
   update(dt) {
+    if (this._flashT >= 0) {
+      this._flashT += dt;
+      const u = this._flashT / (OVER_FLASH_MS / 1000);
+      if (u >= 1) {
+        this._flashT = -1;
+        this._flash.visible = false;
+      } else {
+        this._flash.userData.mat.opacity = 0.95 * (1 - u * u);
+      }
+    }
     if (this._snapDenyT >= 0) {
       const dur = motionMs(motion.snapDenyMs, { off: true }) / 1000;
       if (dur <= 0) {
@@ -259,9 +312,11 @@ export class RoadNetwork {
     const s = this._previewState;
     const status = this._previewStatus;
     const mul = this._denyMul;
-    const bodyColor = status === "overlap" ? DENY : ACCENT;
+    const bodyColor = status === "overlap" || status === "offGrid" ? DENY : ACCENT;
     const endColor =
-      status === "overlap" || status === "overLimit" ? DENY : ACCENT;
+      status === "overlap" || status === "offGrid" || status === "overLimit"
+        ? DENY
+        : ACCENT;
     this._pvEdgeMat.color.setHex(bodyColor);
     this._pvFillMat.color.setHex(bodyColor);
     this._pvEndEdgeMat.color.setHex(endColor);
@@ -430,9 +485,9 @@ function makePreviewDisk(edgeMat, fillMat) {
   return g;
 }
 
-function makeMarker() {
+function makeMarker(color = ACCENT) {
   const g = new THREE.Group();
-  const mat = mapMat(ACCENT, {
+  const mat = mapMat(color, {
     transparent: true,
     opacity: 0.95,
     depthTest: false,
@@ -444,6 +499,7 @@ function makeMarker() {
   dot.rotation.x = -Math.PI / 2;
   g.add(ring, dot);
   g.visible = false;
+  g.userData.mat = mat;
   const order = T.zWorld?.overlay ?? 7;
   g.traverse((o) => {
     o.renderOrder = order;

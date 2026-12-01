@@ -1,52 +1,52 @@
 import * as T from "./tokens.js";
 
 /**
- * R1 road rule (plan 결정 1) — one rule everywhere:
- *  - free angle; magnet to 45° multiples within assistMagnetDeg; Shift locks to assistStepDeg
- *  - continuous length (ends where the pointer is), capped at maxLen (overLimit)
- *  - start / end attach to an existing road end → body → else free
- *  - crossing existing roads is allowed (crossings get joints in roads.js)
- *  - deny only: tooShort (quiet) · overlap (near-parallel on top of a road)
+ * R2 road rule (user-confirmed):
+ *  - 8 directions (45 deg), 1-cell steps, max 6 cells per stroke (always cut at 6)
+ *  - grid origin = start of the first road; later strokes start only on a cell
+ *    point of an existing road; diagonal x diagonal crossings off-grid are denied
  */
 const CELL_L = T.CELL_L;
 const ROAD_WIDTH = T.ROAD_WIDTH;
 export const RD = {
-  assistStepDeg: 45,
-  assistMagnetDeg: 6,
-  minLen: 0.5 * CELL_L,
-  maxLen: 10 * CELL_L,
-  snapRadius: 0.35 * CELL_L,
+  maxCells: 6,
+  minCells: 1,
+  startSnapRadius: 0.45 * CELL_L,
+  hoverDotRange: 1.5 * CELL_L,
   parallelRejectDeg: 8,
   ...(T.roadDraw || {}),
 };
+// R1 tokens may still say 3 cells; the rule is 6 cells.
+RD.maxCells = Math.max(6, RD.maxCells || 6);
+export const MAX_CELLS = RD.maxCells;
 
 const DEG = Math.PI / 180;
 const EPS = 1e-4;
 
-/** Round to the nearest assist step (default 45°). */
-export function snapAngleRad(radians, stepDeg = RD.assistStepDeg) {
-  const step = stepDeg * DEG;
+/** Grid origin: start of the first road (null = no road yet). */
+export function gridOrigin(segments) {
+  return segments && segments.length
+    ? { x: segments[0].start.x, z: segments[0].start.z }
+    : null;
+}
+
+function snapToGrid(p, o) {
+  return {
+    x: o.x + Math.round((p.x - o.x) / CELL_L) * CELL_L,
+    z: o.z + Math.round((p.z - o.z) / CELL_L) * CELL_L,
+  };
+}
+
+/** Round to the nearest 45 deg step. */
+export function snapAngleRad(radians) {
+  const step = 45 * DEG;
   return Math.round(radians / step) * step;
 }
 
-/** Magnet: snap only when within assistMagnetDeg of a step multiple. */
-export function assistAngleRad(radians, { shift = false } = {}) {
-  const snapped = snapAngleRad(radians);
-  if (shift) return snapped;
-  return Math.abs(radians - snapped) <= RD.assistMagnetDeg * DEG
-    ? snapped
-    : radians;
-}
-
-/** True when angle is an odd multiple of 45° (±0.5°). */
+/** True when angle is an odd multiple of 45 deg (+-0.5). */
 export function isDiagonalAngle(angleRad) {
-  let deg = ((angleRad / DEG) % 180 + 180) % 180;
+  const deg = ((angleRad / DEG) % 180 + 180) % 180;
   return Math.abs(deg - 45) < 0.5 || Math.abs(deg - 135) < 0.5;
-}
-
-/** Legacy helper (kept for callers that still size by cell). */
-export function cellLengthForAngle() {
-  return CELL_L;
 }
 
 /** Closest point on segment centerline. */
@@ -66,32 +66,19 @@ export function closestOnSegment(p, seg) {
   return { x, z, t, dist: Math.hypot(p.x - x, p.z - z) };
 }
 
-/**
- * Attach target near pointer: end (preferred) → body → null.
- * @param {(seg: object) => boolean} [skip] segments to ignore
- */
-export function findAttach(pointer, segments, radius = RD.snapRadius, skip) {
-  if (!segments || !segments.length) return null;
-  let bestEnd = null;
-  let bestEndD = radius;
-  let bestBody = null;
-  let bestBodyD = radius;
-  for (const seg of segments) {
-    if (skip && skip(seg)) continue;
-    for (const p of [seg.start, seg.end]) {
-      const d = Math.hypot(p.x - pointer.x, p.z - pointer.z);
-      if (d <= bestEndD) {
-        bestEndD = d;
-        bestEnd = { x: p.x, z: p.z, attach: "end", segment: seg, dist: d };
-      }
-    }
-    const c = closestOnSegment(pointer, seg);
-    if (c.dist <= bestBodyD) {
-      bestBodyD = c.dist;
-      bestBody = { x: c.x, z: c.z, attach: "body", segment: seg, dist: c.dist };
-    }
+/** Cell points (every whole cell from start to end) of a segment. */
+export function segmentCellPoints(seg) {
+  const cellLen = seg.diagonal ? CELL_L * Math.SQRT2 : CELL_L;
+  const n = Math.max(1, Math.round(seg.cells || seg.length / cellLen));
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    pts.push({
+      x: seg.start.x + (seg.end.x - seg.start.x) * t,
+      z: seg.start.z + (seg.end.z - seg.start.z) * t,
+    });
   }
-  return bestEnd || bestBody;
+  return pts;
 }
 
 /** Hover / pick: closest centerline point within road half width + pad. */
@@ -109,20 +96,62 @@ export function nearestRoadHit(pointer, segments, maxDist = T.ROAD_HIT_RADIUS) {
   return best;
 }
 
+/** Nearest cell point to p (all roads, or only `onlySeg`). */
+function nearestCellPoint(p, segments, onlySeg) {
+  let best = null;
+  for (const seg of onlySeg ? [onlySeg] : segments) {
+    for (const q of segmentCellPoints(seg)) {
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (!best || d < best.dist) best = { x: q.x, z: q.z, dist: d, segment: seg };
+    }
+  }
+  return best;
+}
+
+function isSegEnd(p, seg) {
+  return (
+    Math.hypot(p.x - seg.start.x, p.z - seg.start.z) < 1e-3 ||
+    Math.hypot(p.x - seg.end.x, p.z - seg.end.z) < 1e-3
+  );
+}
+
+/** Cell points of roads within hoverDotRange of the pointer (deduped). */
+export function cellPointsNear(pointer, segments, range = RD.hoverDotRange) {
+  const out = [];
+  const seen = new Set();
+  for (const seg of segments || []) {
+    for (const q of segmentCellPoints(seg)) {
+      if (Math.hypot(q.x - pointer.x, q.z - pointer.z) > range) continue;
+      const key = `${q.x.toFixed(2)},${q.z.toFixed(2)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(q);
+    }
+  }
+  return out;
+}
+
 /**
- * Start anywhere: road end → road body → free. Never null.
- * @returns {{ start: {x,z}, attach: "end"|"body"|null, attached: boolean, segment?: object }}
+ * Stroke start. No roads: free (pointer itself becomes the grid origin).
+ * Roads exist: pointer on a road (ROAD_HIT_RADIUS) -> nearest cell point of that
+ * road; else a cell point within startSnapRadius; else start = null (startOffRoad).
  */
 export function resolveStrokeStart(pointer, segments) {
-  const hit = findAttach(pointer, segments);
-  if (!hit) {
+  if (!segments || !segments.length) {
     return { start: { x: pointer.x, z: pointer.z }, attach: null, attached: false };
   }
+  const hit = nearestRoadHit(pointer, segments);
+  let cp = hit ? nearestCellPoint(pointer, segments, hit.segment) : null;
+  if (!cp) {
+    const near = nearestCellPoint(pointer, segments);
+    if (near && near.dist <= RD.startSnapRadius) cp = near;
+  }
+  if (!cp) return { start: null, attach: null, attached: false, status: "startOffRoad" };
   return {
-    start: { x: hit.x, z: hit.z },
-    attach: hit.attach,
+    start: { x: cp.x, z: cp.z },
+    attach: isSegEnd(cp, cp.segment) ? "end" : "body",
     attached: true,
-    segment: hit.segment,
+    segment: cp.segment,
   };
 }
 
@@ -131,60 +160,59 @@ function pointOnSeg(p, seg) {
 }
 
 /**
- * Start → pointer stroke under the R1 rule.
+ * Start -> pointer stroke under the R2 rule (8 dir, whole cells, max 6).
  * @returns {{ end, angle, length, cells, cell, diagonal, status, overLimit,
- *   attach: "end"|"body"|null, attachSegment: object|null }}
- *   status: "ok" | "tooShort" | "overLimit" | "overlap"
+ *   attach, attachSegment }}
+ *   status: "ok" | "tooShort" | "overLimit" | "overlap" | "offGrid"
  */
-export function snapStroke(start, pointer, segments, { shift = false } = {}) {
+export function snapStroke(start, pointer, segments) {
   const segs = segments || [];
-  let end = null;
+  const o = gridOrigin(segs) || { x: start.x, z: start.z };
+  const dx = pointer.x - start.x;
+  const dz = pointer.z - start.z;
+  const raw = Math.hypot(dx, dz);
+  const angle = raw > 1e-6 ? snapAngleRad(Math.atan2(dz, dx)) : 0;
+  const diagonal = isDiagonalAngle(angle);
+  const ux = Math.round(Math.cos(angle));
+  const uz = Math.round(Math.sin(angle));
+  const cellLen = diagonal ? CELL_L * Math.SQRT2 : CELL_L;
+  const proj = Math.max(0, dx * Math.cos(angle) + dz * Math.sin(angle));
+  let cells = Math.round(proj / cellLen);
+  let overLimit = false;
+  if (cells > RD.maxCells) {
+    cells = RD.maxCells;
+    overLimit = true;
+  }
+  const s = snapToGrid(start, o);
+  const end = { x: s.x + ux * cells * CELL_L, z: s.z + uz * cells * CELL_L };
+  const length = cells * cellLen;
+
+  let status = "ok";
   let attach = null;
   let attachSegment = null;
-  let overLimit = false;
-
-  // 1. Connection beats angle: end on a road end/body (not the road we start on).
-  const hit = findAttach(pointer, segs, RD.snapRadius, (s) => pointOnSeg(start, s));
-  if (hit) {
-    const d = Math.hypot(hit.x - start.x, hit.z - start.z);
-    if (d >= RD.minLen && d <= RD.maxLen) {
-      end = { x: hit.x, z: hit.z };
-      attach = hit.attach;
-      attachSegment = hit.segment;
-    }
-  }
-
-  // 2. Free end: assisted angle + projected continuous length.
-  if (!end) {
-    const dx = pointer.x - start.x;
-    const dz = pointer.z - start.z;
-    const raw = Math.hypot(dx, dz);
-    let angle = raw > 1e-6 ? assistAngleRad(Math.atan2(dz, dx), { shift }) : 0;
-    let length = Math.max(0, dx * Math.cos(angle) + dz * Math.sin(angle));
-    if (length > RD.maxLen) {
-      length = RD.maxLen;
-      overLimit = true;
-    }
-    end = {
-      x: start.x + Math.cos(angle) * length,
-      z: start.z + Math.sin(angle) * length,
-    };
-  }
-
-  const length = Math.hypot(end.x - start.x, end.z - start.z);
-  const angle = length > 1e-6 ? Math.atan2(end.z - start.z, end.x - start.x) : 0;
-  let status = "ok";
-  if (length < RD.minLen) status = "tooShort";
-  else if (overlapsExisting(start, end, segs)) status = "overlap";
+  if (cells < RD.minCells) status = "tooShort";
+  else if (overlapsExisting(s, end, segs)) status = "overlap";
+  else if (hasOffGridCrossing(s, end, segs)) status = "offGrid";
   else if (overLimit) status = "overLimit";
 
+  if (cells >= 1) {
+    for (const seg of segs) {
+      if (pointOnSeg(end, seg) && !pointOnSeg(s, seg)) {
+        attach = isSegEnd(end, seg) ? "end" : "body";
+        attachSegment = seg;
+        break;
+      }
+    }
+  }
+
   return {
+    start: s,
     end,
     angle,
     length,
-    cells: Math.max(1, Math.round(length / CELL_L)),
+    cells,
     cell: CELL_L,
-    diagonal: isDiagonalAngle(angle),
+    diagonal,
     status,
     overLimit,
     attach,
@@ -192,9 +220,22 @@ export function snapStroke(start, pointer, segments, { shift = false } = {}) {
   };
 }
 
-/** True when stroke can be committed (overLimit commits at maxLen). */
+/** True when stroke can be committed (overLimit commits cut at max cells). */
 export function isCommittable(snapped) {
   return !!snapped && (snapped.status === "ok" || snapped.status === "overLimit");
+}
+
+/** A crossing that is not on a cell point (diagonal x diagonal at half cells). */
+export function hasOffGridCrossing(a, b, segments) {
+  const o = gridOrigin(segments) || a;
+  for (const c of segmentCrossings(a, b, segments)) {
+    const gx = (c.x - o.x) / CELL_L;
+    const gz = (c.z - o.z) / CELL_L;
+    if (Math.abs(gx - Math.round(gx)) > 0.02 || Math.abs(gz - Math.round(gz)) > 0.02) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -229,8 +270,8 @@ export function overlapsExisting(a, b, segments) {
 }
 
 /**
- * Points where a→b crosses existing centerlines (strictly inside a→b).
- * Ends of a→b are not crossings (they get end joints).
+ * Points where a->b crosses existing centerlines (strictly inside a->b).
+ * Ends of a->b are not crossings (they get end joints).
  */
 export function segmentCrossings(a, b, segments) {
   const out = [];

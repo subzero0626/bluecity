@@ -22,13 +22,13 @@ export function mapMat(color, opts = {}) {
  * shadows are retuned, and the shade multiplies the lit result instead.
  *
  *   top (+Y)        1.00
- *   side +X         ~0.90
- *   side +Z / other ~0.82
+ *   side +X         ~0.82   (R2: 흰 바닥 위 벽이 보이게 옆면을 더 어둡게)
+ *   side +Z / other ~0.72
  */
 export const propShade = {
-  base: 0.82,
-  top: 0.18,
-  sideX: 0.08,
+  base: 0.72,
+  top: 0.28,
+  sideX: 0.1,
   normalize: true,
 };
 
