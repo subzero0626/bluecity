@@ -927,3 +927,29 @@ body.is-gesture .dock * {
 }
 .orb-road .ring-fill { transition: stroke-dasharray 300ms linear; }
 .orb-road.is-full .ring-track { stroke: rgba(255, 255, 255, 0.55); }
+
+/* R4e: 큰 원 = 도로 (크게 현재 칸 · 작게 회색 최대 칸) */
+.core-road {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: calc(var(--core-size) * 0.04);
+  line-height: 1;
+}
+.core-road .core-num {
+  margin-top: 0;
+  font-size: calc(var(--core-size) * 0.22);
+  font-weight: 800;
+  color: var(--color-ink);
+  display: inline-block;
+}
+.core-max {
+  font-size: calc(var(--core-size) * 0.085);
+  font-weight: 600;
+  color: #9aa3b2;
+}
+.core-num.is-bump {
+  animation: orb-bump 320ms var(--motion-ease);
+}
+.core .arc-fill { transition: stroke-dasharray 300ms linear; }
+.core.is-full .arc-fill { stroke: #7fa8f0; }

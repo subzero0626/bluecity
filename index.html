@@ -30,14 +30,15 @@
         <!-- 하단 중앙 도크: 큰 원(레벨) + 궤도 메뉴 (외관만, 기능 없음) -->
         <nav id="dock" class="dock" aria-label="메뉴">
           <div id="orbit" class="orbit"></div>
-          <button id="core" class="core" type="button" aria-label="도시 레벨 1">
-            <!-- 반원 게이지: 화면에 보이는 위쪽 반만 -->
+          <button id="core" class="core" type="button" aria-label="도로">
+            <!-- 반원 게이지 = 다음 도로 1칸 충전 -->
             <svg class="core-arc" viewBox="0 0 100 50" aria-hidden="true">
               <path class="arc-track" d="M7 50 A43 43 0 0 1 93 50" pathLength="100" />
               <path class="arc-fill" d="M7 50 A43 43 0 0 1 93 50" pathLength="100" />
             </svg>
-            <span class="core-lv">Lv</span>
-            <span class="core-num">1</span>
+            <span class="core-road">
+              <span class="core-num">0</span><span class="core-max">/ 0</span>
+            </span>
           </button>
           <span id="orbit-label" class="orbit-label" aria-live="polite"></span>
         </nav>

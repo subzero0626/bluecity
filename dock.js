@@ -27,7 +27,6 @@ const ICONS = {
 
 /** 앞쪽 4개가 기본. 순서 = 궤도 위 순서. */
 const ITEMS = [
-  { id: "road", label: "도로", count: 0, charge: 0 },
   { id: "items", label: "아이템" },
   { id: "shop", label: "상점" },
   { id: "tech", label: "테크트리" },
@@ -39,12 +38,11 @@ const ITEMS = [
 ];
 
 // 큰 원 중심이 화면 아래 가장자리에 있어서 궤도의 아래 반쪽은 화면 밖 = 자연스럽게 숨겨짐.
-const STEP = 360 / ITEMS.length; // 9개 → 40°, 한 바퀴에 딱 맞게
+const STEP = 360 / ITEMS.length; // 8개 → 45°, 한 바퀴에 딱 맞게
 const FIRST = -1.5 * STEP; // 앞쪽 4칸: -60° -20° 20° 60°
 const VISIBLE = 72; // 이 각도까지는 선명
 const FADE_TO = 100; // 화면 가장자리 아래로 들어가며 사라짐
 const RETURN_MS = 30000; // 30초 동안 안 건드리면 기본 위치로 천천히 복귀
-const LEVEL_PCT = 35; // 임시
 
 const dock = document.getElementById("dock");
 const orbit = document.getElementById("orbit");
@@ -56,7 +54,6 @@ if (dock && orbit && core) init();
 
 function init() {
   const fill = core.querySelector(".arc-fill");
-  if (fill) fill.style.strokeDasharray = `${LEVEL_PCT} 100`;
 
   const els = ITEMS.map((it) => {
     const b = document.createElement("button");
@@ -260,15 +257,6 @@ function init() {
   function activate(el) {
     lastInteract = performance.now();
     if (el === core) {
-      showToast("도시 레벨 1 · 다음 레벨까지 " + (100 - LEVEL_PCT) + "%");
-      return;
-    }
-    const i = els.indexOf(el);
-    if (i < 0) return;
-    selected = selected === i ? -1 : i;
-    if (ITEMS[i].id === "road") {
-      // 도로 원은 상태 안내만 (선택·회전 없음)
-      selected = -1;
       if (roadState) {
         showToast(
           roadState.full
@@ -278,6 +266,9 @@ function init() {
       }
       return;
     }
+    const i = els.indexOf(el);
+    if (i < 0) return;
+    selected = selected === i ? -1 : i;
     // 누른 원은 제자리에서 선택 표시만 (가운데로 돌리지 않음)
   }
 
@@ -322,27 +313,27 @@ function init() {
     }, 1400);
   }
 
-  // R4: 실제 도로 칸·충전 상태 반영 (economy.js 이벤트)
-  const roadEl = els[ITEMS.findIndex((it) => it.id === "road")];
-  const roadCount = roadEl?.querySelector(".orb-count");
-  const roadRing = roadEl?.querySelector(".ring-fill");
+  // R4: 큰 원 = 도로. 크게 현재 칸, 작게 회색으로 최대 칸, 반원 게이지 = 다음 1칸 충전
+  const coreNum = core.querySelector(".core-num");
+  const coreMax = core.querySelector(".core-max");
   let roadState = null;
   window.addEventListener("bc:roads", (e) => {
     roadState = e.detail;
-    if (roadCount) {
+    if (coreNum) {
       const next = String(roadState.count);
-      if (roadCount.textContent !== next) {
-        roadCount.textContent = next;
+      if (coreNum.textContent !== next) {
+        coreNum.textContent = next;
         if (roadState.gained || roadState.spent) {
-          roadCount.classList.remove("is-bump");
-          void roadCount.offsetWidth;
-          roadCount.classList.add("is-bump");
+          coreNum.classList.remove("is-bump");
+          void coreNum.offsetWidth;
+          coreNum.classList.add("is-bump");
         }
       }
     }
-    if (roadRing) roadRing.style.strokeDasharray = `${(roadState.charge * 100).toFixed(1)} 100`;
-    roadEl?.classList.toggle("is-full", !!roadState.full);
-    roadEl?.setAttribute("aria-label", `도로 ${roadState.count}칸`);
+    if (coreMax) coreMax.textContent = "/ " + roadState.cap;
+    if (fill) fill.style.strokeDasharray = `${(roadState.charge * 100).toFixed(1)} 100`;
+    core.classList.toggle("is-full", !!roadState.full);
+    core.setAttribute("aria-label", `도로 ${roadState.count}칸, 최대 ${roadState.cap}칸`);
   });
   window.addEventListener("bc:toast", (e) => showToast(e.detail?.text || ""));
 
