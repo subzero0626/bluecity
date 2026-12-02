@@ -27,6 +27,7 @@ export class GridOverlay {
     const gs = T.gridStyle || {};
     const dot = readToken(T.tokens.gridDot ?? T.gridDot, T.tokens.snapDot ?? accent, gs.dotOpacity ?? 0.6);
     const line = readToken(T.tokens.gridLine ?? T.gridLine, accent, gs.lineOpacity ?? 0.2);
+    line.opacity = Math.max(line.opacity, 0.85); // 정점 색으로 이미 연하게 섞으므로 재질 투명도는 높게
     this.fadeMs = T.gridFadeMs ?? T.motion?.gridFadeMs ?? 180;
     this.dotOpacity = dot.opacity;
     this.lineOpacity = line.opacity;
@@ -34,16 +35,37 @@ export class GridOverlay {
     this.group.visible = false;
     const order = T.zWorld?.surface ?? 1;
 
+    // R4: 점 없이 연한 선만. 칸 단위로 잘라 정점 색을 흰색 쪽으로 섞어서
+    // 가운데(획 시작점)에서 멀어질수록 자연스럽게 사라지게 한다.
     const n = HALF_CELLS;
+    const base = new THREE.Color(line.color);
+    const bg = new THREE.Color(T.tokens.bg ?? 0xffffff);
     const pts = [];
+    const cols = [];
+    const fadeR = n * L * 0.9;
+    const tint = (x, z) => {
+      const d = Math.min(1, Math.hypot(x, z) / fadeR);
+      const k = Math.pow(d, 1.6);
+      const c = base.clone().lerp(bg, k);
+      cols.push(c.r, c.g, c.b);
+    };
     for (let i = -n; i <= n; i++) {
-      pts.push(-n * L, 0, i * L, n * L, 0, i * L);
-      pts.push(i * L, 0, -n * L, i * L, 0, n * L);
+      for (let j = -n; j < n; j++) {
+        // 가로선 조각
+        pts.push(j * L, 0, i * L, (j + 1) * L, 0, i * L);
+        tint(j * L, i * L);
+        tint((j + 1) * L, i * L);
+        // 세로선 조각
+        pts.push(i * L, 0, j * L, i * L, 0, (j + 1) * L);
+        tint(i * L, j * L);
+        tint(i * L, (j + 1) * L);
+      }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
     this.lineMat = new THREE.LineBasicMaterial({
-      color: line.color,
+      vertexColors: true,
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -52,30 +74,8 @@ export class GridOverlay {
     lines.position.y = Y;
     lines.renderOrder = order;
     this.group.add(lines);
-
-    const count = (2 * n + 1) ** 2;
-    this.dotMat = new THREE.MeshBasicMaterial({
-      color: dot.color,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    });
-    const dots = new THREE.InstancedMesh(
-      new THREE.CircleGeometry(gs.dotRadius ?? L * 0.04, 10),
-      this.dotMat,
-      count
-    );
-    const m = new THREE.Matrix4();
-    const rot = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
-    let k = 0;
-    for (let i = -n; i <= n; i++) {
-      for (let j = -n; j <= n; j++) {
-        m.copy(rot).setPosition(i * L, Y + 0.002, j * L);
-        dots.setMatrixAt(k++, m);
-      }
-    }
-    dots.renderOrder = order;
-    this.group.add(dots);
+    // 점(dot)은 사용하지 않음 — 투명도 계산 호환용 더미 재질
+    this.dotMat = { opacity: 0 };
     scene.add(this.group);
     this.alpha = 0;
     this.target = 0;

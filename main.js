@@ -142,6 +142,19 @@ const hitPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const hitPoint = new THREE.Vector3();
 
 let drawing = false;
+/** R4: 꺾이는 획 — 한 번 드래그 안에서 방향을 바꾸면 앞 조각을 확정하고 이어 그린다. */
+let strokeUsed = 0; // 이번 드래그에서 이미 확정한 칸
+let strokeGroup = 0; // 같은 드래그의 조각들 = 같은 group (되돌리기 한 번에 함께)
+let strokeWasEmpty = false;
+let groupSeq = Date.now() % 1e9;
+/** 이번 조각에 쓸 수 있는 칸: 남은 도로 & 한 획 한도(6칸) 중 작은 쪽 */
+function remainingCells() {
+  return Math.max(0, Math.min(economy.count, MAX_CELLS - strokeUsed));
+}
+/** 한도 초과 이유: 획 한도면 true, 남은 도로 부족이면 false */
+function limitedByRule() {
+  return MAX_CELLS - strokeUsed <= economy.count;
+}
 let start = null;
 /** resolveStrokeStart() result for the active stroke. */
 let startInfo = null;
@@ -492,8 +505,15 @@ canvas.addEventListener("pointerdown", (e) => {
     startInfo = null;
     return;
   }
-  canvas.setPointerCapture(e.pointerId);
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {
+    /* ignore */
+  }
   drawing = true;
+  strokeUsed = 0;
+  strokeGroup = ++groupSeq;
+  strokeWasEmpty = roads.segments.length === 0;
   document.body.classList.add("is-drawing");
   start = startInfo.start;
   lastSnapped = null;
@@ -561,24 +581,24 @@ canvas.addEventListener("pointerup", (e) => {
   drawing = false;
   const p = worldFromEvent(e) || lastPointerWorld;
   if (start && p) {
-    const snapped = snapStroke(start, p, roads.segments, economy.count);
+    const snapped = snapStroke(start, p, roads.segments, remainingCells());
     if (snapped.status === "overlap" || snapped.status === "offGrid") {
       // Red preview already showed — say why, commit nothing.
       pulseDeny("snap");
       showFailToast(snapped.status === "overlap" ? COPY_OVERLAP : COPY_OFF_GRID);
     } else if (isCommittable(snapped)) {
-      const wasEmpty = roads.segments.length === 0;
       const seg = commitStroke(snapped.start, snapped);
       if (seg) {
+        seg.group = strokeGroup;
         economy.spend(seg.cells);
         saveMap();
       }
       if (snapped.overLimit) {
-        showFailToast(snapped.stockLimited ? copyStockLeft() : COPY_TOO_LONG);
+        showFailToast(limitedByRule() ? COPY_TOO_LONG : copyStockLeft());
         roads.flashOver(snapped.end);
       }
-      if (wasEmpty) showAfterFirstHint();
     }
+    if (strokeWasEmpty && roads.segments.length > 0) showAfterFirstHint();
     // tooShort (plain click) → quietly ignored.
   }
   endStroke();
@@ -611,7 +631,9 @@ function endStroke() {
 /** Recompute preview from start + last pointer (+ Shift lock). */
 function updateStrokePreview() {
   if (!drawing || !start || !lastPointerWorld) return;
-  lastSnapped = snapStroke(start, lastPointerWorld, roads.segments, economy.count);
+  // 방향을 바꿨으면 앞 조각을 확정하고 꺾인 지점부터 이어 그린다 (여러 번 가능)
+  for (let guard = 0; guard < MAX_CELLS && tryBend(); guard++);
+  lastSnapped = snapStroke(start, lastPointerWorld, roads.segments, remainingCells());
   const status = lastSnapped.status;
   if (status !== lastStatus) {
     if (status === "overlap") {
@@ -622,7 +644,7 @@ function updateStrokePreview() {
       showFailToast(COPY_OFF_GRID);
     } else if (status === "overLimit") {
       cursors.pulseDeny(motion.denyPulseMs);
-      showFailToast(COPY_TOO_LONG);
+      showFailToast(limitedByRule() ? COPY_TOO_LONG : copyStockLeft());
     }
     lastStatus = status;
   }
@@ -646,7 +668,8 @@ function updateStrokePreview() {
   });
   if (countEl) {
     if (sn.cells >= 1) {
-      countEl.textContent = sn.cells + " / " + Math.min(MAX_CELLS, economy.count);
+      countEl.textContent =
+        strokeUsed + sn.cells + " / " + Math.min(MAX_CELLS, strokeUsed + economy.count);
       countEl.classList.toggle("is-over", sn.overLimit);
       countEl.style.left = lastClient.x + "px";
       countEl.style.top = lastClient.y + "px";
@@ -702,6 +725,60 @@ function withSeed(seed, fn) {
   }
 }
 
+/**
+ * 꺾임 판정: 지금 조각이 1칸 이상이고, 포인터가 그 직선에서 0.6칸 넘게 옆으로 벗어나
+ * 다른 방향(되돌아가기 제외)으로 1칸 이상 갈 수 있으면 지금 조각을 확정한다.
+ */
+function tryBend() {
+  if (!drawing || !start || !lastPointerWorld) return false;
+  const cur = snapStroke(start, lastPointerWorld, roads.segments, remainingCells());
+  if (cur.cells < 1 || cur.status !== "ok") return false;
+  const rest = remainingCells() - cur.cells;
+  if (rest < 1) return false;
+  const ux = Math.cos(cur.angle);
+  const uz = Math.sin(cur.angle);
+  const px = lastPointerWorld.x - cur.end.x;
+  const pz = lastPointerWorld.z - cur.end.z;
+  if (Math.abs(-uz * px + ux * pz) < CELL_L * 0.6) return false;
+  const next = snapStroke(cur.end, lastPointerWorld, roads.segments, rest);
+  if (next.cells < 1) return false;
+  const da = Math.abs(Math.atan2(Math.sin(next.angle - cur.angle), Math.cos(next.angle - cur.angle)));
+  if (da < 0.1 || da > Math.PI - 0.1) return false;
+  const seg = commitStroke(cur.start, cur);
+  if (!seg) return false;
+  seg.group = strokeGroup;
+  economy.spend(seg.cells);
+  strokeUsed += seg.cells;
+  saveMap();
+  start = { ...cur.end };
+  startInfo = { start, attached: true };
+  grid.show(roads.segments[0].start, start);
+  return true;
+}
+
+/** 되돌리기/다시 실행: 같은 드래그로 만든 조각들은 한 번에. */
+function stepHistory(op) {
+  if (history.busy) return; // 애니메이션 중 연타는 무시 (스택 계산이 어긋나지 않게)
+  const stack = op === "undo" ? history.undoStack : history.redoStack;
+  if (!stack.length) return;
+  const g = stack[stack.length - 1].seg?.group;
+  let n = 1;
+  if (g) {
+    n = 0;
+    for (let i = stack.length - 1; i >= 0 && stack[i].seg?.group === g; i--) n++;
+  }
+  if (op === "redo") {
+    // 다시 실행할 칸이 모자라면 아무것도 하지 않음
+    let need = 0;
+    for (let i = 0; i < n; i++) need += stack[stack.length - 1 - i].seg?.cells || 0;
+    if (!economy.canSpend(need)) {
+      showFailToast(`되돌리려면 도로 ${need}칸이 필요해요`);
+      return;
+    }
+  }
+  for (let i = 0; i < n; i++) (op === "undo" ? history.undo() : history.redo());
+}
+
 /** R4: 지금 도시(되돌리기 스택 순서 = 그린 순서)를 저장. */
 function saveMap() {
   if (replaying) return;
@@ -714,6 +791,7 @@ function saveMap() {
         +seg.end.x.toFixed(4),
         +seg.end.z.toFixed(4),
         seg.seed >>> 0,
+        seg.group || 0,
       ]);
     localStorage.setItem(MAP_KEY, JSON.stringify({ v: 1, strokes }));
   } catch {
@@ -732,10 +810,11 @@ function restoreMap() {
   if (!data || !Array.isArray(data.strokes) || data.strokes.length === 0) return false;
   replaying = true;
   try {
-    for (const [sx, sz, ex, ez, seed] of data.strokes) {
+    for (const [sx, sz, ex, ez, seed, group] of data.strokes) {
       const snapped = snapStroke({ x: sx, z: sz }, { x: ex, z: ez }, roads.segments);
       if (!isCommittable(snapped)) continue;
-      commitStroke(snapped.start, snapped, seed >>> 0);
+      const sg = commitStroke(snapped.start, snapped, seed >>> 0);
+      if (sg && group) sg.group = group;
     }
   } catch (err) {
     console.error("[restore]", err);
@@ -980,10 +1059,10 @@ function wireHistoryKeys() {
     // Design tokens: Z / Shift+Z (also Ctrl/Cmd+Z)
     if (key === "z" && !e.shiftKey && (mod || !e.altKey)) {
       e.preventDefault();
-      history.undo();
+      stepHistory("undo");
     } else if ((key === "z" && e.shiftKey) || (mod && key === "y")) {
       e.preventDefault();
-      history.redo();
+      stepHistory("redo");
     }
   });
   window.addEventListener("keyup", (e) => {
