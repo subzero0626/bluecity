@@ -15,6 +15,21 @@ import { BALANCE } from "./balance.js";
 const KEY = "bluecity-economy-v1";
 const B = BALANCE.road;
 
+// 처음부터 다시: 주소 뒤에 ?reset 을 붙여 열면 저장된 도시·도로 칸을 지운다.
+// (창을 닫을 때 다시 저장되므로 localStorage.clear() 만으로는 초기화되지 않음)
+try {
+  const q = new URLSearchParams(location.search);
+  if (q.has("reset")) {
+    localStorage.removeItem(KEY);
+    localStorage.removeItem("bluecity-map-v1");
+    q.delete("reset");
+    const rest = q.toString();
+    window.history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+  }
+} catch {
+  /* ignore */
+}
+
 export class RoadEconomy {
   constructor() {
     const saved = load();
