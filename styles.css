@@ -944,7 +944,7 @@ body.is-gesture .dock * {
   display: inline-block;
 }
 .core-max {
-  font-size: calc(var(--core-size) * 0.085);
+  font-size: calc(var(--core-size) * 0.062);
   font-weight: 600;
   color: #9aa3b2;
 }
