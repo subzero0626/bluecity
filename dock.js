@@ -27,7 +27,7 @@ const ICONS = {
 
 /** 앞쪽 4개가 기본. 순서 = 궤도 위 순서. */
 const ITEMS = [
-  { id: "road", label: "도로", count: 14, charge: 0.6 },
+  { id: "road", label: "도로", count: 0, charge: 0 },
   { id: "items", label: "아이템" },
   { id: "shop", label: "상점" },
   { id: "tech", label: "테크트리" },
@@ -225,6 +225,18 @@ function init() {
     if (i < 0) return;
     selected = selected === i ? -1 : i;
     // 누른 항목을 맨 위(가운데)로 돌려 보여준다
+    if (ITEMS[i].id === "road") {
+      // 도로 원은 상태 안내만 (선택·회전 없음)
+      selected = -1;
+      if (roadState) {
+        showToast(
+          roadState.full
+            ? `도로 ${roadState.count}칸 · 충전이 가득 찼어요`
+            : `도로 ${roadState.count}칸 · 다음 1칸까지 ${fmt(roadState.secToNext)}`
+        );
+      }
+      return;
+    }
     // 선택 해제하면 기본 위치로 복귀.
     if (selected >= 0) {
       const a = FIRST + i * STEP;
@@ -233,6 +245,12 @@ function init() {
     } else {
       target = nearestEquivalent(0, offset);
     }
+  }
+
+  function fmt(sec) {
+    const m = Math.floor(sec / 60);
+    const r = sec % 60;
+    return m > 0 ? `${m}분 ${String(r).padStart(2, "0")}초` : `${r}초`;
   }
 
   function nearestEquivalent(v, ref) {
@@ -272,6 +290,30 @@ function init() {
       }, 220);
     }, 1400);
   }
+
+  // R4: 실제 도로 칸·충전 상태 반영 (economy.js 이벤트)
+  const roadEl = els[ITEMS.findIndex((it) => it.id === "road")];
+  const roadCount = roadEl?.querySelector(".orb-count");
+  const roadRing = roadEl?.querySelector(".ring-fill");
+  let roadState = null;
+  window.addEventListener("bc:roads", (e) => {
+    roadState = e.detail;
+    if (roadCount) {
+      const next = String(roadState.count);
+      if (roadCount.textContent !== next) {
+        roadCount.textContent = next;
+        if (roadState.gained || roadState.spent) {
+          roadCount.classList.remove("is-bump");
+          void roadCount.offsetWidth;
+          roadCount.classList.add("is-bump");
+        }
+      }
+    }
+    if (roadRing) roadRing.style.strokeDasharray = `${(roadState.charge * 100).toFixed(1)} 100`;
+    roadEl?.classList.toggle("is-full", !!roadState.full);
+    roadEl?.setAttribute("aria-label", `도로 ${roadState.count}칸`);
+  });
+  window.addEventListener("bc:toast", (e) => showToast(e.detail?.text || ""));
 
   window.addEventListener("resize", layout);
   layout();

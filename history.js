@@ -16,7 +16,11 @@ import { motion } from "./tokens.js";
  *  - After a fade-in, materials go back to fully opaque (no pale leftovers).
  */
 export class StrokeHistory {
-  constructor({ roads, cars, propsGroup, placer, onEmptyChange }) {
+  constructor({ roads, cars, propsGroup, placer, onEmptyChange, onUndone, onRedone, canRedo }) {
+    /** R4: 도로 칸 환원/재소비·저장 훅 */
+    this.onUndone = onUndone || (() => {});
+    this.onRedone = onRedone || (() => {});
+    this.canRedo = canRedo || (() => true);
     this.roads = roads;
     this.cars = cars;
     this.propsGroup = propsGroup;
@@ -85,11 +89,14 @@ export class StrokeHistory {
     this._detach(entry);
     this.redoStack.push(entry);
     this.onEmptyChange(this.roads.segments.length === 0);
+    this.onUndone(entry);
   }
 
   async _redoStep(instant) {
+    const top = this.redoStack[this.redoStack.length - 1];
+    if (!top) return;
+    if (!this.canRedo(top)) return;
     const entry = this.redoStack.pop();
-    if (!entry) return;
     this._attach(entry);
     const seg = entry.seg;
     const carMeshes = (entry.removedCars || entry.cars).map((c) => c.mesh);
@@ -105,6 +112,7 @@ export class StrokeHistory {
     if (seg) this.roads.promoteToBatch(seg);
     this.undoStack.push(entry);
     this.onEmptyChange(false);
+    this.onRedone(entry);
   }
 
   /** Cars that leave with this stroke: its own + any on / spawned on its road. */

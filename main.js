@@ -26,6 +26,8 @@ import {
   tokens,
 } from "./tokens.js";
 import { orderBg } from "./z-order.js";
+import { RoadEconomy, toast } from "./economy.js";
+import { BALANCE } from "./balance.js";
 
 const canvas = document.getElementById("game");
 /** 모바일(터치) 여부 — wireHints() 보다 먼저 선언돼야 함 */
@@ -88,11 +90,38 @@ wireHints();
 // R1: #hud-menu hidden this round (R2 brings it back with real actions).
 wireHistoryKeys();
 
+// R4: 도로 시간 충전·방치 효율·저장
+const economy = new RoadEconomy();
+const MAP_KEY = "bluecity-map-v1";
+let replaying = false;
+const copyNoStock = () =>
+  `도로가 없어요 · 다음 1칸까지 ${fmtSec(economy.secToNext)}`;
+const copyStockLeft = () => `도로가 ${economy.count}칸 남았어요`;
+function fmtSec(sec) {
+  const m = Math.floor(sec / 60);
+  const r = sec % 60;
+  return m > 0 ? `${m}분 ${String(r).padStart(2, "0")}초` : `${r}초`;
+}
+
 const history = new StrokeHistory({
   roads,
   cars,
   propsGroup: props,
   placer,
+  onUndone: (entry) => {
+    economy.refund(entry.seg?.cells || 0);
+    saveMap();
+  },
+  onRedone: (entry) => {
+    economy.spend(entry.seg?.cells || 0);
+    saveMap();
+  },
+  canRedo: (entry) => {
+    const n = entry.seg?.cells || 0;
+    if (economy.canSpend(n)) return true;
+    showFailToast(`되돌리려면 도로 ${n}칸이 필요해요`);
+    return false;
+  },
   onEmptyChange: (empty) => {
     if (empty) {
       resetBuildingMixRun();
@@ -104,8 +133,8 @@ const history = new StrokeHistory({
   },
 });
 
-// Backlog 12: start empty — no seed road so hint can show.
-showEmptyHint();
+// Backlog 12: start empty — no seed road so hint can show. (R4: 저장된 도시가 있으면 복원)
+if (!restoreMap()) showEmptyHint();
 
 const pointer = new THREE.Vector2();
 const raycaster = new THREE.Raycaster();
@@ -456,6 +485,13 @@ canvas.addEventListener("pointerdown", (e) => {
     beginGesture(true);
     return;
   }
+  if (economy.count < 1) {
+    // R4: 남은 도로가 없으면 그리기 시작 안 함
+    pulseDeny("snap");
+    showFailToast(copyNoStock());
+    startInfo = null;
+    return;
+  }
   canvas.setPointerCapture(e.pointerId);
   drawing = true;
   document.body.classList.add("is-drawing");
@@ -525,16 +561,20 @@ canvas.addEventListener("pointerup", (e) => {
   drawing = false;
   const p = worldFromEvent(e) || lastPointerWorld;
   if (start && p) {
-    const snapped = snapStroke(start, p, roads.segments);
+    const snapped = snapStroke(start, p, roads.segments, economy.count);
     if (snapped.status === "overlap" || snapped.status === "offGrid") {
       // Red preview already showed — say why, commit nothing.
       pulseDeny("snap");
       showFailToast(snapped.status === "overlap" ? COPY_OVERLAP : COPY_OFF_GRID);
     } else if (isCommittable(snapped)) {
       const wasEmpty = roads.segments.length === 0;
-      commitStroke(snapped.start, snapped);
+      const seg = commitStroke(snapped.start, snapped);
+      if (seg) {
+        economy.spend(seg.cells);
+        saveMap();
+      }
       if (snapped.overLimit) {
-        showFailToast(COPY_TOO_LONG);
+        showFailToast(snapped.stockLimited ? copyStockLeft() : COPY_TOO_LONG);
         roads.flashOver(snapped.end);
       }
       if (wasEmpty) showAfterFirstHint();
@@ -571,7 +611,7 @@ function endStroke() {
 /** Recompute preview from start + last pointer (+ Shift lock). */
 function updateStrokePreview() {
   if (!drawing || !start || !lastPointerWorld) return;
-  lastSnapped = snapStroke(start, lastPointerWorld, roads.segments);
+  lastSnapped = snapStroke(start, lastPointerWorld, roads.segments, economy.count);
   const status = lastSnapped.status;
   if (status !== lastStatus) {
     if (status === "overlap") {
@@ -606,7 +646,7 @@ function updateStrokePreview() {
   });
   if (countEl) {
     if (sn.cells >= 1) {
-      countEl.textContent = sn.cells + " / " + MAX_CELLS;
+      countEl.textContent = sn.cells + " / " + Math.min(MAX_CELLS, economy.count);
       countEl.classList.toggle("is-over", sn.overLimit);
       countEl.style.left = lastClient.x + "px";
       countEl.style.top = lastClient.y + "px";
@@ -629,17 +669,93 @@ function updateHoverMarker(p) {
 }
 
 /** R1 A7 commit flow (dev-b contract; tolerant while dev-b lands). */
-function commitStroke(from, snapped) {
-  const seg = roads.commit(from, snapped);
-  if (!seg) return null;
-  const displaced = placer.displaceAlong ? placer.displaceAlong(seg) || [] : [];
-  const carsBefore = cars.cars.length;
-  const ret = cars.onRoadAdded(seg, roads);
-  const newCars = Array.isArray(ret) ? ret : cars.cars.slice(carsBefore);
-  const placed = placer.fillBesideSegment(seg) || [];
-  history.pushStroke(seg, placed, newCars, displaced);
-  queueCameraHintAfterStroke();
-  return seg;
+function commitStroke(from, snapped, seed = (Math.random() * 4294967296) >>> 0) {
+  // R4: 건물·차 배치를 시드 난수로 → 저장된 도시를 다시 열어도 같은 모습으로 복원
+  return withSeed(seed, () => {
+    const seg = roads.commit(from, snapped);
+    if (!seg) return null;
+    seg.seed = seed;
+    const displaced = placer.displaceAlong ? placer.displaceAlong(seg) || [] : [];
+    const carsBefore = cars.cars.length;
+    const ret = cars.onRoadAdded(seg, roads);
+    const newCars = Array.isArray(ret) ? ret : cars.cars.slice(carsBefore);
+    const placed = placer.fillBesideSegment(seg) || [];
+    history.pushStroke(seg, placed, newCars, displaced);
+    if (!replaying) queueCameraHintAfterStroke();
+    return seg;
+  });
+}
+
+function withSeed(seed, fn) {
+  const orig = Math.random;
+  let a = seed >>> 0;
+  Math.random = () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  try {
+    return fn();
+  } finally {
+    Math.random = orig;
+  }
+}
+
+/** R4: 지금 도시(되돌리기 스택 순서 = 그린 순서)를 저장. */
+function saveMap() {
+  if (replaying) return;
+  try {
+    const strokes = history.undoStack
+      .filter((e) => e.seg)
+      .map(({ seg }) => [
+        +seg.start.x.toFixed(4),
+        +seg.start.z.toFixed(4),
+        +seg.end.x.toFixed(4),
+        +seg.end.z.toFixed(4),
+        seg.seed >>> 0,
+      ]);
+    localStorage.setItem(MAP_KEY, JSON.stringify({ v: 1, strokes }));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** 저장된 도시를 같은 순서·같은 시드로 다시 그린다. 복원했으면 true. */
+function restoreMap() {
+  let data = null;
+  try {
+    data = JSON.parse(localStorage.getItem(MAP_KEY) || "null");
+  } catch {
+    data = null;
+  }
+  if (!data || !Array.isArray(data.strokes) || data.strokes.length === 0) return false;
+  replaying = true;
+  try {
+    for (const [sx, sz, ex, ez, seed] of data.strokes) {
+      const snapped = snapStroke({ x: sx, z: sz }, { x: ex, z: ez }, roads.segments);
+      if (!isCommittable(snapped)) continue;
+      commitStroke(snapped.start, snapped, seed >>> 0);
+    }
+  } catch (err) {
+    console.error("[restore]", err);
+  } finally {
+    replaying = false;
+  }
+  if (!roads.segments.length) return false;
+  // 복원한 도시 가운데로 카메라 이동
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const sg of roads.segments) {
+    for (const q of [sg.start, sg.end]) {
+      minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x);
+      minZ = Math.min(minZ, q.z); maxZ = Math.max(maxZ, q.z);
+    }
+  }
+  lookAt.x = (minX + maxX) / 2;
+  lookAt.z = (minZ + maxZ) / 2;
+  applyLookAt();
+  hideEmptyHint();
+  return true;
 }
 
 /** Design B: empty-map + first-run camera hints (queue max 1). */
@@ -891,6 +1007,7 @@ function frame(now) {
     zoomPivot = null;
   }
   pan.update(dt);
+  economy.update(dt);
   // Undo can empty the map under a lingering hover marker.
   if (!drawing && roads.segments.length === 0) roads.setAttachMarkers([]);
   roads.update(dt);

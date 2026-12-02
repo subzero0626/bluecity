@@ -323,7 +323,7 @@ export const budget = {
 /** Hint copy (design B) — one line at a time. */
 export const copy = {
   emptyHint: "드래그해서 첫 도로를 그어요",
-  cameraHint: "휠로 확대·축소, 우클릭으로 이동",
+  cameraHint: "휠로 확대·축소, 빈 곳을 끌어 이동",
   /** 불가 이유 한 줄 (toast-fail) */
   denyOverlap: "기존 도로와 너무 겹쳐요",
   denyTooLong: "한 번에 6칸까지 그을 수 있어요",

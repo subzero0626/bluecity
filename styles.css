@@ -915,3 +915,15 @@ body.is-gesture .dock * {
   fill: var(--color-accent);
 }
 .hud-pause:hover { transform: none; opacity: 0.8; }
+
+/* R4: 도로 칸 변화 시 숫자가 살짝 튐 */
+.orb-count.is-bump {
+  animation: orb-bump 320ms var(--motion-ease);
+}
+@keyframes orb-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+.orb-road .ring-fill { transition: stroke-dasharray 300ms linear; }
+.orb-road.is-full .ring-track { stroke: rgba(255, 255, 255, 0.55); }

@@ -165,7 +165,7 @@ function pointOnSeg(p, seg) {
  *   attach, attachSegment }}
  *   status: "ok" | "tooShort" | "overLimit" | "overlap" | "offGrid"
  */
-export function snapStroke(start, pointer, segments) {
+export function snapStroke(start, pointer, segments, stockCells = Infinity) {
   const segs = segments || [];
   const o = gridOrigin(segs) || { x: start.x, z: start.z };
   const dx = pointer.x - start.x;
@@ -179,8 +179,12 @@ export function snapStroke(start, pointer, segments) {
   const proj = Math.max(0, dx * Math.cos(angle) + dz * Math.sin(angle));
   let cells = Math.round(proj / cellLen);
   let overLimit = false;
-  if (cells > RD.maxCells) {
-    cells = RD.maxCells;
+  let stockLimited = false;
+  // R4: 남은 도로 칸수(stock)도 한도. 규칙 한도(6칸)와 구분해 stockLimited 로 알린다.
+  const limit = Math.min(RD.maxCells, Math.max(0, Math.floor(stockCells)));
+  if (cells > limit) {
+    stockLimited = limit < RD.maxCells;
+    cells = limit;
     overLimit = true;
   }
   const s = snapToGrid(start, o);
@@ -215,6 +219,7 @@ export function snapStroke(start, pointer, segments) {
     diagonal,
     status,
     overLimit,
+    stockLimited,
     attach,
     attachSegment,
   };
