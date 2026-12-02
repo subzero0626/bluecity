@@ -36,10 +36,10 @@ export class RoadNetwork {
     this.preview = new THREE.Group();
     this.preview.visible = false;
     this.group.add(this.preview);
-    this._pvEdgeMat = previewMat(ACCENT, 0.9);
-    this._pvFillMat = previewMat(ACCENT, 0.5);
-    this._pvEndEdgeMat = previewMat(ACCENT, 0.9);
-    this._pvEndFillMat = previewMat(ACCENT, 0.5);
+    this._pvEdgeMat = previewMat(ACCENT, 0.9, 1);
+    this._pvFillMat = previewMat(ACCENT, 0.5, 2);
+    this._pvEndEdgeMat = previewMat(ACCENT, 0.9, 1);
+    this._pvEndFillMat = previewMat(ACCENT, 0.5, 2);
     this._previewRibbon = new THREE.Group();
     const unitEdge = new THREE.Mesh(
       new THREE.BoxGeometry(1, 0.01, ROAD_WIDTH + EDGE_PAD * 2),
@@ -543,8 +543,20 @@ function jointKey(p) {
   return `${p.x.toFixed(3)},${p.z.toFixed(3)}`;
 }
 
-function previewMat(color, opacity) {
-  return mapMat(color, { transparent: true, opacity, depthWrite: false });
+/**
+ * 미리보기 재질. 반투명 조각(직선·꺾임 원·앞 조각)이 겹쳐도 진해지지 않도록 스텐실로
+ * 픽셀마다 '층'당 한 번만 칠한다: 테두리층(1) → 채움층(2). 채움은 테두리 위에 덮이고,
+ * 같은 층끼리는 두 번 칠해지지 않는다. (renderer 에 stencil: true 필요)
+ */
+function previewMat(color, opacity, layer = 1) {
+  const m = mapMat(color, { transparent: true, opacity, depthWrite: false });
+  m.stencilWrite = true;
+  m.stencilRef = layer;
+  m.stencilFunc = THREE.GreaterStencilFunc; // ref > 지금 값일 때만 칠함
+  m.stencilZPass = THREE.ReplaceStencilOp;
+  m.stencilFail = THREE.KeepStencilOp;
+  m.stencilZFail = THREE.KeepStencilOp;
+  return m;
 }
 
 function makePreviewDisk(edgeMat, fillMat) {

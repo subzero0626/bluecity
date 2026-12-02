@@ -33,7 +33,7 @@ const canvas = document.getElementById("game");
 /** 모바일(터치) 여부 — wireHints() 보다 먼저 선언돼야 함 */
 const IS_COARSE = window.matchMedia?.("(pointer: coarse)").matches ?? false;
 const COPY_CAMERA_TOUCH = "두 손가락으로 확대·축소, 빈 곳을 끌어 이동";
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true }); // stencil: 미리보기 겹침 진해짐 방지
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setClearColor(tokens.bg, 1);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -666,6 +666,8 @@ function endStroke() {
 function updateStrokePreview() {
   if (!drawing || !start || !lastPointerWorld) return;
   // 방향을 바꿨으면 앞 조각을 확정하고 꺾인 지점부터 이어 그린다 (여러 번 가능)
+  // 꺾인 길을 따라 되돌아오면 앞 조각을 다시 풀어 준다 (여러 번 가능)
+  for (let guard = 0; guard < MAX_CELLS && tryUnbend(); guard++);
   for (let guard = 0; guard < MAX_CELLS && tryBend(); guard++);
   lastSnapped = snapStroke(start, lastPointerWorld, strokeSegs(), remainingCells());
   const status = lastSnapped.status;
@@ -785,6 +787,33 @@ function tryBend() {
   start = { ...cur.end };
   startInfo = { start, attached: true };
   grid.show(roads.segments[0]?.start || lockedPieces[0].start, start);
+  return true;
+}
+
+/**
+ * 되돌아가기: 포인터가 마지막 앞 조각의 선 위(0.5칸 이내)로 돌아와서
+ * 꺾인 지점보다 반 칸 이상 안쪽에 있으면, 그 조각을 풀고 그 조각 시작점부터 다시 그린다.
+ */
+function tryUnbend() {
+  if (!drawing || !lockedPieces.length || !lastPointerWorld) return false;
+  const L = lockedPieces[lockedPieces.length - 1];
+  const dx = L.end.x - L.start.x;
+  const dz = L.end.z - L.start.z;
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-6) return false;
+  const ux = dx / len;
+  const uz = dz / len;
+  const px = lastPointerWorld.x - L.start.x;
+  const pz = lastPointerWorld.z - L.start.z;
+  const along = px * ux + pz * uz;
+  const perp = Math.abs(-uz * px + ux * pz);
+  if (perp > CELL_L * 0.5) return false;
+  if (along > len - CELL_L * 0.5) return false;
+  lockedPieces.pop();
+  strokeUsed -= L.cells;
+  roads.setLockedPreview(lockedPieces);
+  start = { ...L.start };
+  startInfo = { start, attached: true };
   return true;
 }
 
