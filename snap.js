@@ -180,10 +180,10 @@ export function snapStroke(start, pointer, segments, stockCells = Infinity) {
   let cells = Math.round(proj / cellLen);
   let overLimit = false;
   let stockLimited = false;
-  // R4: 남은 도로 칸수(stock)도 한도. 규칙 한도(6칸)와 구분해 stockLimited 로 알린다.
-  const limit = Math.min(RD.maxCells, Math.max(0, Math.floor(stockCells)));
+  // R4: 한 번에 설치 제한 없음(사용자 결정) — 남은 도로 칸수(stock)만 한도.
+  const limit = Math.max(0, Math.floor(stockCells));
   if (cells > limit) {
-    stockLimited = limit < RD.maxCells;
+    stockLimited = true;
     cells = limit;
     overLimit = true;
   }
