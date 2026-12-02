@@ -18,6 +18,9 @@ const ICONS = {
   book:
     '<path d="M4 5.5C6 4.5 9 4.5 12 6c3-1.5 6-1.5 8-.5V19c-2-1-5-1-8 .5-3-1.5-6-1.5-8-.5z"/><path d="M12 6v13.5"/>',
   stats: '<path d="M5 19V11M10 19V6M15 19v-5M20 19V9"/><path d="M3 19h19"/>',
+  photo:
+    '<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  goal: '<path d="M6 21V4"/><path d="M6 4h11l-2 3.5 2 3.5H6"/>',
   settings:
     '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
 };
@@ -29,14 +32,17 @@ const ITEMS = [
   { id: "shop", label: "상점" },
   { id: "tech", label: "테크트리" },
   { id: "book", label: "도감" },
+  { id: "goal", label: "마일스톤" },
+  { id: "photo", label: "사진" },
   { id: "stats", label: "통계" },
   { id: "settings", label: "설정" },
 ];
 
-const STEP = 360 / ITEMS.length; // 칸 사이 각도(°) — 한 바퀴에 딱 맞게
-const FIRST = -1.5 * STEP; // 앞쪽 4칸이 위쪽 호에 좌우대칭
-const VISIBLE = 80; // 이 각도까지는 선명
-const FADE_TO = 115; // 이 각도에서 완전히 사라짐
+// 큰 원 중심이 화면 아래 가장자리에 있어서 궤도의 아래 반쪽은 화면 밖 = 자연스럽게 숨겨짐.
+const STEP = 360 / ITEMS.length; // 9개 → 40°, 한 바퀴에 딱 맞게
+const FIRST = -1.5 * STEP; // 앞쪽 4칸: -60° -20° 20° 60°
+const VISIBLE = 72; // 이 각도까지는 선명
+const FADE_TO = 100; // 화면 가장자리 아래로 들어가며 사라짐
 const RETURN_MS = 4000; // 손 뗀 뒤 기본 위치로 돌아오기까지
 const LEVEL_PCT = 35; // 임시
 
@@ -49,7 +55,7 @@ const toastEl = document.getElementById("ui-toast");
 if (dock && orbit && core) init();
 
 function init() {
-  const fill = core.querySelector(".ring-fill");
+  const fill = core.querySelector(".arc-fill");
   if (fill) fill.style.strokeDasharray = `${LEVEL_PCT} 100`;
 
   const els = ITEMS.map((it) => {

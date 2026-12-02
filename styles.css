@@ -820,3 +820,98 @@ body.is-gesture .dock * {
   bottom: auto;
   top: calc(var(--frame-inset) + var(--safe-t) + 64px);
 }
+
+/* ─────────── R3b: 반원 코어 · 테두리 없음 · 버튼 같지 않은 플랫 UI ─────────── */
+:root {
+  --core-size: 176px;
+  --orb-size: 50px;
+  --orbit-r: 138px;
+  --orb-blue: var(--color-accent);
+  --orb-blue-hover: #3a82ff;
+  --orb-blue-on: #1257d6;
+  --core-tint: #eef4ff;
+}
+@media (max-width: 640px), (max-height: 520px) {
+  :root {
+    --core-size: 140px;
+    --orb-size: 44px;
+    --orbit-r: 112px;
+  }
+}
+
+/* 큰 원 중심 = 화면 아래 가장자리 → 위쪽 반원만 보임 */
+.dock {
+  bottom: var(--safe-b);
+}
+
+.core {
+  border: none;
+  box-shadow: none;
+  background: var(--core-tint);
+  justify-content: flex-start;
+  padding-top: calc(var(--core-size) * 0.15);
+  z-index: 1;
+}
+.core:hover { transform: translate(-50%, -50%); }
+.core:active { transform: translate(-50%, -50%) scale(0.985); }
+
+.core-arc {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  width: calc(100% - 14px);
+  height: calc(50% - 7px);
+  overflow: visible;
+  pointer-events: none;
+}
+.arc-track,
+.arc-fill {
+  fill: none;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+.arc-track { stroke: #d6e4fb; }
+.arc-fill {
+  stroke: var(--color-accent);
+  stroke-dasharray: 0 100;
+  transition: stroke-dasharray 600ms var(--motion-ease);
+}
+.core-lv { font-size: 0.68rem; }
+.core-num { font-size: calc(var(--core-size) * 0.2); }
+
+/* 작은 원: 파란 원 + 흰 아이콘, 테두리·그림자 없음 */
+.orb {
+  border: none;
+  box-shadow: none;
+  background: var(--orb-blue);
+  color: #ffffff;
+  z-index: 2;
+}
+.orb:hover {
+  border-color: transparent;
+  background: var(--orb-blue-hover);
+}
+.orb.is-selected {
+  background: var(--orb-blue-on);
+  border-color: transparent;
+  box-shadow: 0 0 0 4px rgba(30, 111, 255, 0.18);
+}
+.orb-icon { stroke-width: 2; }
+
+.orb-road .ring-track { stroke: rgba(255, 255, 255, 0.28); stroke-width: 7; }
+.orb-road .ring-fill { stroke: #ffffff; stroke-width: 7; }
+.orb-count { color: #ffffff; }
+.orb-unit { color: rgba(255, 255, 255, 0.82); }
+
+/* 일시정지: 아이콘만 */
+.hud-pause {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+.hud-pause svg {
+  width: 26px;
+  height: 26px;
+  fill: var(--color-accent);
+}
+.hud-pause:hover { transform: none; opacity: 0.8; }

@@ -49,10 +49,12 @@ const camera = new THREE.OrthographicCamera(
   frustum,
   -frustum,
   0.1,
-  200
+  1000
 );
 const lookAt = new THREE.Vector3(0, 0, 0);
-const camOffset = new THREE.Vector3(14, 17, 14);
+// 직교 카메라라 거리는 화면에 영향 없음. 가까우면 줌아웃 시 화면 아래쪽이 near 평면에 잘려
+// 하얗게 비어 보였음 → 충분히 멀리 둔다.
+const camOffset = new THREE.Vector3(14, 17, 14).multiplyScalar(5);
 camera.position.copy(lookAt).add(camOffset);
 camera.lookAt(lookAt);
 
@@ -388,7 +390,7 @@ const cursors = createCursorController({
     hud: hudHover,
     deny: false,
     pan: spaceDown && !drawing,
-    panActive: pan.active,
+    panActive: pan.active || gesture != null,
     drawing,
     tool: activeTool,
   }),
@@ -444,13 +446,14 @@ canvas.addEventListener("pointerdown", (e) => {
   startInfo = resolveStrokeStart(p, roads.segments);
   if (!startInfo.start) {
     startInfo = null;
-    if (e.pointerType === "touch") {
-      // 모바일: 도로 점 밖을 한 손가락으로 끌면 화면 이동. 그냥 탭이면 이유 안내.
-      beginGesture(true);
-      return;
+    // 도로 점 밖을 끌면 화면 이동(마우스·터치 공통). 그냥 클릭/탭이면 이유 안내.
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
     }
-    pulseDeny("snap");
-    showFailToast(COPY_OFF_ROAD);
+    beginGesture(true);
     return;
   }
   canvas.setPointerCapture(e.pointerId);
@@ -468,7 +471,7 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 
 canvas.addEventListener("pointermove", (e) => {
-  if (e.pointerType === "touch" && touches.has(e.pointerId)) {
+  if (touches.has(e.pointerId)) {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (gesture) {
       updateGesture();
@@ -497,7 +500,7 @@ canvas.addEventListener("pointerleave", () => {
 });
 
 canvas.addEventListener("pointerup", (e) => {
-  if (e.pointerType === "touch") {
+  if (touches.has(e.pointerId)) {
     touches.delete(e.pointerId);
     if (gesture) {
       if (touches.size >= 1) {
@@ -544,10 +547,7 @@ canvas.addEventListener("pointerup", (e) => {
 });
 
 canvas.addEventListener("pointercancel", (e) => {
-  if (e.pointerType === "touch") {
-    touches.delete(e.pointerId);
-    if (touches.size === 0) endGesture();
-  }
+  if (touches.delete(e.pointerId) && touches.size === 0) endGesture();
   pan.cancel();
   drawing = false;
   endStroke();

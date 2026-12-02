@@ -244,9 +244,9 @@ export const esc = {
  * lookAt range = content ± (viewHalf − keep). keep = KEEP_FRAC × viewHalf.
  * Old pad 6L / minHalf 8L were wider than the ortho frustum → empty white.
  */
-export const PAN_CLAMP_KEEP_FRAC = 0.5;
+export const PAN_CLAMP_KEEP_FRAC = 0.12; // R3: 0.5 는 너무 빡빡해 화면이 안 움직이는 느낌
 /** When no roads yet — small seed neighborhood only. */
-export const PAN_CLAMP_EMPTY_HALF = CELL_L * 2;
+export const PAN_CLAMP_EMPTY_HALF = CELL_L * 12; // R3: 빈 맵에서도 둘러볼 수 있게
 
 /**
  * Motion from design-tokens.md (incl. HUD micro + empty/undo).
