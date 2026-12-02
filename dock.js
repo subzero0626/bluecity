@@ -119,6 +119,8 @@ function init() {
 
   let vel = 0; // 궤도 회전 속도(°/s) — 스프링
   let returning = false;
+  /** 30초 복귀: 가속했다가 감속하는 ease-in-out 트윈 */
+  let ret = null; // { from, to, t0, dur }
   let prevT = performance.now();
 
   function tick(now) {
@@ -131,11 +133,24 @@ function init() {
         target = home;
         selected = -1;
         returning = true;
+        vel = 0;
+        const dist = Math.abs(home - offset);
+        ret = { from: offset, to: home, t0: now, dur: 1400 + dist * 9 };
       }
     }
-    if (!dragging) {
-      // 임계 감쇠 스프링: 스냅은 빠르고 부드럽게, 복귀는 아주 천천히
-      const w = returning ? 2.2 : 13;
+    if (!dragging && returning && ret) {
+      const u = Math.min(1, (now - ret.t0) / ret.dur);
+      const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; // easeInOutCubic
+      offset = ret.from + (ret.to - ret.from) * e;
+      if (u >= 1) {
+        returning = false;
+        ret = null;
+        offset = target = 0;
+        vel = 0;
+      }
+    } else if (!dragging) {
+      // 임계 감쇠 스프링: 스냅은 빠르고 부드럽게
+      const w = 13;
       const x = offset - target;
       vel += (-2 * w * vel - w * w * x) * dt;
       offset += vel * dt;
@@ -150,6 +165,7 @@ function init() {
     } else {
       vel = 0;
       returning = false;
+      ret = null;
     }
     layout();
     requestAnimationFrame(tick);
@@ -191,6 +207,7 @@ function init() {
     target = snapTarget(offset);
     lastInteract = performance.now();
     returning = false;
+    ret = null;
     if (wasClick && el) activate(el);
   }
   dock.addEventListener("pointerup", endDrag);
@@ -204,6 +221,7 @@ function init() {
       target = snapTarget(target + (e.deltaY > 0 ? -STEP : STEP));
       lastInteract = performance.now();
       returning = false;
+      ret = null;
     },
     { passive: false }
   );
@@ -241,7 +259,7 @@ function init() {
     if (selected >= 0) {
       const a = FIRST + i * STEP;
       target = nearestEquivalent(-a, offset);
-      showToast(ITEMS[i].label + " · 준비 중이에요");
+      // 이름은 띄우지 않음 (선택 표시만)
     } else {
       target = nearestEquivalent(0, offset);
     }
@@ -262,10 +280,7 @@ function init() {
   // hover 라벨 (데스크톱)
   els.forEach((el) => {
     el.addEventListener("pointerenter", () => {
-      if (labelEl) {
-        labelEl.textContent = el.dataset.label;
-        labelEl.classList.add("is-in");
-      }
+      // 이름 라벨은 띄우지 않음 (사용자 요청)
     });
     el.addEventListener("pointerleave", () => labelEl && labelEl.classList.remove("is-in"));
   });
