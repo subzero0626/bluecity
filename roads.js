@@ -135,6 +135,46 @@ export class RoadNetwork {
     this._applyPreviewState();
   }
 
+  /**
+   * R4: 꺾인 획에서 이미 정해진 앞 조각들 미리보기 (손을 떼면 한꺼번에 지어짐).
+   * pieces: [{ start:{x,z}, end:{x,z} }]
+   */
+  setLockedPreview(pieces = []) {
+    if (!this._locked) {
+      this._locked = [];
+      this._lockedGroup = new THREE.Group();
+      this.group.add(this._lockedGroup);
+    }
+    while (this._locked.length < pieces.length) {
+      const g = new THREE.Group();
+      const ribbon = new THREE.Group();
+      const e = new THREE.Mesh(new THREE.BoxGeometry(1, 0.01, ROAD_WIDTH + EDGE_PAD * 2), this._pvEdgeMat);
+      const f = new THREE.Mesh(new THREE.BoxGeometry(1, 0.01, ROAD_WIDTH - EDGE_PAD), this._pvFillMat);
+      f.position.y = 0.006;
+      ribbon.add(e, f);
+      const jA = makePreviewDisk(this._pvEdgeMat, this._pvFillMat);
+      const jB = makePreviewDisk(this._pvEdgeMat, this._pvFillMat);
+      g.add(ribbon, jA, jB);
+      g.userData = { ribbon, jA, jB };
+      orderPreview(g);
+      this._lockedGroup.add(g);
+      this._locked.push(g);
+    }
+    this._locked.forEach((g, i) => {
+      const p = pieces[i];
+      g.visible = !!p;
+      if (!p) return;
+      const { ribbon, jA, jB } = g.userData;
+      const dx = p.end.x - p.start.x;
+      const dz = p.end.z - p.start.z;
+      ribbon.position.set((p.start.x + p.end.x) / 2, PREVIEW_Y, (p.start.z + p.end.z) / 2);
+      ribbon.rotation.y = -Math.atan2(dz, dx);
+      ribbon.scale.set(Math.max(0.05, Math.hypot(dx, dz)), 1, 1);
+      jA.position.set(p.start.x, PREVIEW_Y - 0.001, p.start.z);
+      jB.position.set(p.end.x, PREVIEW_Y + 0.001, p.end.z);
+    });
+  }
+
   clearPreview() {
     this._previewTarget = null;
     this.preview.visible = false;

@@ -143,17 +143,33 @@ const hitPoint = new THREE.Vector3();
 
 let drawing = false;
 /** R4: 꺾이는 획 — 한 번 드래그 안에서 방향을 바꾸면 앞 조각을 확정하고 이어 그린다. */
-let strokeUsed = 0; // 이번 드래그에서 이미 확정한 칸
+let strokeUsed = 0; // 이번 드래그에서 앞 조각들이 쓴 칸 (아직 안 지어짐)
+/** 꺾인 앞 조각들: 손을 뗄 때 한꺼번에 짓는다 */
+let lockedPieces = [];
 let strokeGroup = 0; // 같은 드래그의 조각들 = 같은 group (되돌리기 한 번에 함께)
 let strokeWasEmpty = false;
 let groupSeq = Date.now() % 1e9;
 /** 이번 조각에 쓸 수 있는 칸: 남은 도로 & 한 획 한도(6칸) 중 작은 쪽 */
 function remainingCells() {
-  return Math.max(0, Math.min(economy.count, MAX_CELLS - strokeUsed));
+  return Math.max(0, Math.min(economy.count, MAX_CELLS) - strokeUsed);
+}
+/** 실제 도로 + 이번 획의 앞 조각들 (겹침·교차·격자 판정용) */
+function strokeSegs() {
+  if (!lockedPieces.length) return roads.segments;
+  return roads.segments.concat(
+    lockedPieces.map((p) => ({
+      start: p.start,
+      end: p.end,
+      angle: Math.atan2(p.end.z - p.start.z, p.end.x - p.start.x),
+      length: Math.hypot(p.end.x - p.start.x, p.end.z - p.start.z),
+      cells: p.cells,
+    }))
+  );
 }
 /** 한도 초과 이유: 획 한도면 true, 남은 도로 부족이면 false */
 function limitedByRule() {
-  return MAX_CELLS - strokeUsed <= economy.count;
+  // 드래그 중엔 아직 칸을 안 썼으므로: 남은 도로가 6칸 이상이면 획 한도 때문
+  return MAX_CELLS <= economy.count;
 }
 let start = null;
 /** resolveStrokeStart() result for the active stroke. */
@@ -512,6 +528,7 @@ canvas.addEventListener("pointerdown", (e) => {
   }
   drawing = true;
   strokeUsed = 0;
+  lockedPieces = [];
   strokeGroup = ++groupSeq;
   strokeWasEmpty = roads.segments.length === 0;
   document.body.classList.add("is-drawing");
@@ -581,20 +598,34 @@ canvas.addEventListener("pointerup", (e) => {
   drawing = false;
   const p = worldFromEvent(e) || lastPointerWorld;
   if (start && p) {
-    const snapped = snapStroke(start, p, roads.segments, remainingCells());
+    const snapped = snapStroke(start, p, strokeSegs(), remainingCells());
+    const finalOk = isCommittable(snapped);
+    const ruleLimited = limitedByRule(); // 칸을 쓰기 전에 판정
     if (snapped.status === "overlap" || snapped.status === "offGrid") {
       // Red preview already showed — say why, commit nothing.
       pulseDeny("snap");
       showFailToast(snapped.status === "overlap" ? COPY_OVERLAP : COPY_OFF_GRID);
-    } else if (isCommittable(snapped)) {
-      const seg = commitStroke(snapped.start, snapped);
+    }
+    // 손을 뗐을 때 한꺼번에 짓기: 앞 조각들 + (가능하면) 마지막 조각
+    const pieces = lockedPieces.map((q) => ({ start: q.start, end: q.end }));
+    if (finalOk && snapped.cells >= 1) pieces.push({ start: snapped.start, end: snapped.end });
+    let spent = 0;
+    for (const q of pieces) {
+      const sn = snapStroke(q.start, q.end, roads.segments);
+      if (!isCommittable(sn) || sn.cells < 1) continue;
+      const seg = commitStroke(sn.start, sn);
       if (seg) {
         seg.group = strokeGroup;
-        economy.spend(seg.cells);
-        saveMap();
+        spent += seg.cells;
       }
+    }
+    if (spent > 0) {
+      economy.spend(spent);
+      saveMap();
+    }
+    if (finalOk) {
       if (snapped.overLimit) {
-        showFailToast(limitedByRule() ? COPY_TOO_LONG : copyStockLeft());
+        showFailToast(ruleLimited ? COPY_TOO_LONG : copyStockLeft());
         roads.flashOver(snapped.end);
       }
     }
@@ -621,6 +652,9 @@ function endStroke() {
   lastPointerWorld = null;
   lastStatus = "ok";
   roads.clearPreview();
+  lockedPieces = [];
+  strokeUsed = 0;
+  roads.setLockedPreview([]);
   roads.setAttachMarkers([]);
   roads.setDots([]);
   grid.hide();
@@ -633,7 +667,7 @@ function updateStrokePreview() {
   if (!drawing || !start || !lastPointerWorld) return;
   // 방향을 바꿨으면 앞 조각을 확정하고 꺾인 지점부터 이어 그린다 (여러 번 가능)
   for (let guard = 0; guard < MAX_CELLS && tryBend(); guard++);
-  lastSnapped = snapStroke(start, lastPointerWorld, roads.segments, remainingCells());
+  lastSnapped = snapStroke(start, lastPointerWorld, strokeSegs(), remainingCells());
   const status = lastSnapped.status;
   if (status !== lastStatus) {
     if (status === "overlap") {
@@ -731,7 +765,7 @@ function withSeed(seed, fn) {
  */
 function tryBend() {
   if (!drawing || !start || !lastPointerWorld) return false;
-  const cur = snapStroke(start, lastPointerWorld, roads.segments, remainingCells());
+  const cur = snapStroke(start, lastPointerWorld, strokeSegs(), remainingCells());
   if (cur.cells < 1 || cur.status !== "ok") return false;
   const rest = remainingCells() - cur.cells;
   if (rest < 1) return false;
@@ -740,19 +774,17 @@ function tryBend() {
   const px = lastPointerWorld.x - cur.end.x;
   const pz = lastPointerWorld.z - cur.end.z;
   if (Math.abs(-uz * px + ux * pz) < CELL_L * 0.6) return false;
-  const next = snapStroke(cur.end, lastPointerWorld, roads.segments, rest);
+  const next = snapStroke(cur.end, lastPointerWorld, strokeSegs(), rest);
   if (next.cells < 1) return false;
   const da = Math.abs(Math.atan2(Math.sin(next.angle - cur.angle), Math.cos(next.angle - cur.angle)));
   if (da < 0.1 || da > Math.PI - 0.1) return false;
-  const seg = commitStroke(cur.start, cur);
-  if (!seg) return false;
-  seg.group = strokeGroup;
-  economy.spend(seg.cells);
-  strokeUsed += seg.cells;
-  saveMap();
+  // 앞 조각을 잠그고(미리보기로만 표시) 꺾인 지점부터 이어 그린다
+  lockedPieces.push({ start: { ...cur.start }, end: { ...cur.end }, cells: cur.cells });
+  strokeUsed += cur.cells;
+  roads.setLockedPreview(lockedPieces);
   start = { ...cur.end };
   startInfo = { start, attached: true };
-  grid.show(roads.segments[0].start, start);
+  grid.show(roads.segments[0]?.start || lockedPieces[0].start, start);
   return true;
 }
 

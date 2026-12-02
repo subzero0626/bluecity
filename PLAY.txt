@@ -1,7 +1,7 @@
 Blue City 플레이
 
 1. 이 폴더에서 터미널 열기
-2. python -m http.server 8080
+2. python serve.py   (폰에서도 보려면: python serve.py --lan)
 3. 브라우저에서 http://127.0.0.1:8080
 
 조작: 도로 점에서 드래그=도로, 빈 곳 드래그·우클릭=이동, 휠=줌, Z=되돌리기 (모바일: 두 손가락=확대·이동)
