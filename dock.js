@@ -43,7 +43,7 @@ const STEP = 360 / ITEMS.length; // 9개 → 40°, 한 바퀴에 딱 맞게
 const FIRST = -1.5 * STEP; // 앞쪽 4칸: -60° -20° 20° 60°
 const VISIBLE = 72; // 이 각도까지는 선명
 const FADE_TO = 100; // 화면 가장자리 아래로 들어가며 사라짐
-const RETURN_MS = 4000; // 손 뗀 뒤 기본 위치로 돌아오기까지
+const RETURN_MS = 30000; // 30초 동안 안 건드리면 기본 위치로 천천히 복귀
 const LEVEL_PCT = 35; // 임시
 
 const dock = document.getElementById("dock");
@@ -117,20 +117,39 @@ function init() {
     return Math.round(v / STEP) * STEP;
   }
 
+  let vel = 0; // 궤도 회전 속도(°/s) — 스프링
+  let returning = false;
+  let prevT = performance.now();
+
   function tick(now) {
-    if (!dragging && selected < 0 && now - lastInteract > RETURN_MS && target !== 0) {
-      // 기본 4개로 천천히 복귀 — 가장 가까운 0 (span 주기)
-      target = Math.round(offset / span) * span;
+    const dt = Math.min(0.05, (now - prevT) / 1000);
+    prevT = now;
+    if (!dragging && !returning && now - lastInteract > RETURN_MS) {
+      // 30초 동안 안 건드리면 기본 4개로 천천히 복귀 (선택도 해제)
+      const home = Math.round(offset / span) * span;
+      if (Math.abs(home - offset) > 0.01 || selected >= 0) {
+        target = home;
+        selected = -1;
+        returning = true;
+      }
     }
     if (!dragging) {
-      const d = target - offset;
-      offset += d * 0.14;
-      if (Math.abs(d) < 0.05) {
+      // 임계 감쇠 스프링: 스냅은 빠르고 부드럽게, 복귀는 아주 천천히
+      const w = returning ? 2.2 : 13;
+      const x = offset - target;
+      vel += (-2 * w * vel - w * w * x) * dt;
+      offset += vel * dt;
+      if (Math.abs(offset - target) < 0.02 && Math.abs(vel) < 0.5) {
         offset = target;
-        if (target !== 0 && Math.abs(target % span) < 1e-6) {
+        vel = 0;
+        if (returning) {
+          returning = false;
           offset = target = 0;
         }
       }
+    } else {
+      vel = 0;
+      returning = false;
     }
     layout();
     requestAnimationFrame(tick);
@@ -171,6 +190,7 @@ function init() {
     dock.classList.remove("is-rotating");
     target = snapTarget(offset);
     lastInteract = performance.now();
+    returning = false;
     if (wasClick && el) activate(el);
   }
   dock.addEventListener("pointerup", endDrag);
@@ -183,6 +203,7 @@ function init() {
       e.stopPropagation();
       target = snapTarget(target + (e.deltaY > 0 ? -STEP : STEP));
       lastInteract = performance.now();
+      returning = false;
     },
     { passive: false }
   );

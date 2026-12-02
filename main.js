@@ -599,7 +599,8 @@ function updateStrokePreview() {
       });
     }
   }
-  roads.setDots(ticks, false);
+  // R3: 칸 점은 표시하지 않음 — 스냅 위치(끝 원)만 보인다.
+  void ticks;
   roads.setAttachMarkers([startInfo?.attached ? start : null, sn.cells >= 1 ? sn.end : null], {
     denyEnd: bad,
   });
@@ -625,7 +626,6 @@ function updateHoverMarker(p) {
   }
   const hit = resolveStrokeStart(p, roads.segments);
   roads.setAttachMarkers(hit.attached ? [hit.start] : []);
-  roads.setDots(cellPointsNear(p, roads.segments));
 }
 
 /** R1 A7 commit flow (dev-b contract; tolerant while dev-b lands). */

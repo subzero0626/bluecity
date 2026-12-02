@@ -107,6 +107,7 @@ export class RoadNetwork {
       this.preview.visible = false;
       return;
     }
+    const wasVisible = this.preview.visible && this._previewTarget;
     const mid = midpoint(start, snapped.end);
     this._previewTarget = {
       x: mid.x,
@@ -118,8 +119,8 @@ export class RoadNetwork {
       bx: snapped.end.x,
       bz: snapped.end.z,
     };
-    // Snap hard (no interpolation): direction changes jump cell to cell.
-    Object.assign(this._previewState, this._previewTarget);
+    // R3: 처음 나타날 때만 즉시, 이후엔 끝점이 다음 칸으로 부드럽게 미끄러진다 (update()).
+    if (!wasVisible) Object.assign(this._previewState, this._previewTarget);
     this.preview.visible = true;
     const status = snapped.status || "ok";
     const overLimit = status === "overLimit";
@@ -151,13 +152,41 @@ export class RoadNetwork {
   setAttachMarkers(points = [], { denyEnd = false } = {}) {
     for (let i = 0; i < this._markers.length; i++) {
       const m = this._markers[i];
+      const u = m.userData;
       const p = points[i];
       if (p) {
-        m.position.set(p.x, MARK_Y, p.z);
+        // 막 나타나는 중이면 그 자리에서 피어나고, 이미 떠 있으면 새 칸으로 미끄러진다 (update()).
+        if (!m.visible || (u.k ?? 0) < 0.05) m.position.set(p.x, MARK_Y, p.z);
+        u.tx = p.x;
+        u.tz = p.z;
+        u.want = true;
         m.visible = true;
-        m.userData.mat.color.setHex(i === 1 && denyEnd ? DENY : ACCENT);
+        u.mat.color.setHex(i === 1 && denyEnd ? DENY : ACCENT);
       } else {
+        u.want = false;
+      }
+    }
+  }
+
+  /** R3: 연결 원 등장(스케일·투명도)과 이동을 부드럽게. */
+  _updateMarkers(dt) {
+    const reduced = prefersReducedMotion();
+    for (const m of this._markers) {
+      if (!m.visible) continue;
+      const u = m.userData;
+      u.k = u.k ?? 0;
+      u.k = reduced ? (u.want ? 1 : 0) : damp(u.k, u.want ? 1 : 0, u.want ? 55 : 40, dt);
+      if (u.tx != null) {
+        m.position.x = reduced ? u.tx : damp(m.position.x, u.tx, 40, dt);
+        m.position.z = reduced ? u.tz : damp(m.position.z, u.tz, 40, dt);
+      }
+      const e = 1 - Math.pow(1 - Math.min(1, u.k), 2.7);
+      const sc = 0.55 + 0.45 * e;
+      m.scale.set(sc, 1, sc);
+      u.mat.opacity = 0.95 * Math.min(1, u.k * 1.15);
+      if (!u.want && u.k < 0.02) {
         m.visible = false;
+        u.k = 0;
       }
     }
   }
@@ -232,6 +261,7 @@ export class RoadNetwork {
   }
 
   update(dt) {
+    this._updateMarkers(dt);
     if (this._flashT >= 0) {
       this._flashT += dt;
       const u = this._flashT / (OVER_FLASH_MS / 1000);
@@ -267,15 +297,18 @@ export class RoadNetwork {
     if (this._previewTarget && this.preview.visible) {
       const t = this._previewTarget;
       const s = this._previewState;
-      const hl = motion.previewHalfLifeMs > 0 ? motion.previewHalfLifeMs : 1;
-      s.x = damp(s.x, t.x, hl, dt);
-      s.z = damp(s.z, t.z, hl, dt);
-      s.length = damp(s.length, t.length, hl, dt);
-      s.angle = dampAngle(s.angle, t.angle, hl, dt);
-      s.ax = damp(s.ax, t.ax, hl, dt);
-      s.az = damp(s.az, t.az, hl, dt);
+      const hl = prefersReducedMotion() ? 1 : motion.previewHalfLifeMs > 0 ? motion.previewHalfLifeMs : 1;
+      // 시작점 고정, 끝점만 damp → 리본 중심·길이·각도는 끝점에서 유도 (리본과 끝 원이 항상 일치)
+      s.ax = t.ax;
+      s.az = t.az;
       s.bx = damp(s.bx, t.bx, hl, dt);
       s.bz = damp(s.bz, t.bz, hl, dt);
+      const dx = s.bx - s.ax;
+      const dz = s.bz - s.az;
+      s.x = (s.ax + s.bx) / 2;
+      s.z = (s.az + s.bz) / 2;
+      s.length = Math.hypot(dx, dz);
+      if (s.length > 1e-4) s.angle = -Math.atan2(dz, dx);
       this._applyPreviewState();
     }
 
