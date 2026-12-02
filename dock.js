@@ -242,7 +242,6 @@ function init() {
     const i = els.indexOf(el);
     if (i < 0) return;
     selected = selected === i ? -1 : i;
-    // 누른 항목을 맨 위(가운데)로 돌려 보여준다
     if (ITEMS[i].id === "road") {
       // 도로 원은 상태 안내만 (선택·회전 없음)
       selected = -1;
@@ -255,14 +254,7 @@ function init() {
       }
       return;
     }
-    // 선택 해제하면 기본 위치로 복귀.
-    if (selected >= 0) {
-      const a = FIRST + i * STEP;
-      target = nearestEquivalent(-a, offset);
-      // 이름은 띄우지 않음 (선택 표시만)
-    } else {
-      target = nearestEquivalent(0, offset);
-    }
+    // 누른 원은 제자리에서 선택 표시만 (가운데로 돌리지 않음)
   }
 
   function fmt(sec) {

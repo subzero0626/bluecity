@@ -208,7 +208,7 @@ export const density = {
   surfacePerStrokeMax: 1,
 };
 
-export const CAMERA_FRUSTUM = 15;
+export const CAMERA_FRUSTUM = 19; // R4: 시작 화면을 조금 더 멀리
 export const ZOOM_MIN = 5.5;
 export const ZOOM_MAX = 32;
 export const ZOOM_WHEEL_STEP = 0.0018;
