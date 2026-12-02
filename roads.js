@@ -136,6 +136,18 @@ export class RoadNetwork {
   }
 
   /**
+   * R4: 꺾거나 되돌아갈 때 미리보기 끝점을 지정한 곳(꺾인 지점)에서 다시 출발시킨다.
+   * 이후 update() 의 damp 로 새 끝점까지 부드럽게 늘어나거나 줄어든다.
+   */
+  restartPreviewFrom(a, b) {
+    const s = this._previewState;
+    s.ax = a.x;
+    s.az = a.z;
+    s.bx = b.x;
+    s.bz = b.z;
+  }
+
+  /**
    * R4: 꺾인 획에서 이미 정해진 앞 조각들 미리보기 (손을 떼면 한꺼번에 지어짐).
    * pieces: [{ start:{x,z}, end:{x,z} }]
    */

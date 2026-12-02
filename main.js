@@ -146,6 +146,8 @@ let drawing = false;
 let strokeUsed = 0; // 이번 드래그에서 앞 조각들이 쓴 칸 (아직 안 지어짐)
 /** 꺾인 앞 조각들: 손을 뗄 때 한꺼번에 짓는다 */
 let lockedPieces = [];
+/** 마지막 포인터 이동 방향(월드) — 되돌아가기 판정용 */
+const pointerVel = { x: 0, z: 0 };
 let strokeGroup = 0; // 같은 드래그의 조각들 = 같은 group (되돌리기 한 번에 함께)
 let strokeWasEmpty = false;
 let groupSeq = Date.now() % 1e9;
@@ -529,6 +531,7 @@ canvas.addEventListener("pointerdown", (e) => {
   drawing = true;
   strokeUsed = 0;
   lockedPieces = [];
+  pointerVel.x = pointerVel.z = 0;
   strokeGroup = ++groupSeq;
   strokeWasEmpty = roads.segments.length === 0;
   document.body.classList.add("is-drawing");
@@ -562,6 +565,15 @@ canvas.addEventListener("pointermove", (e) => {
     return;
   }
   if (!p) return;
+  if (lastPointerWorld) {
+    // 이동 방향: 아주 작은 떨림은 무시하고 최근 방향을 부드럽게 유지
+    const dx = p.x - lastPointerWorld.x;
+    const dz = p.z - lastPointerWorld.z;
+    if (Math.hypot(dx, dz) > CELL_L * 0.02) {
+      pointerVel.x = pointerVel.x * 0.5 + dx * 0.5;
+      pointerVel.z = pointerVel.z * 0.5 + dz * 0.5;
+    }
+  }
   lastPointerWorld = p;
   lastClient = { x: e.clientX, y: e.clientY };
   updateStrokePreview();
@@ -786,6 +798,7 @@ function tryBend() {
   roads.setLockedPreview(lockedPieces);
   start = { ...cur.end };
   startInfo = { start, attached: true };
+  roads.restartPreviewFrom(start, start); // 꺾인 지점에서 새 조각이 자라나듯
   grid.show(roads.segments[0]?.start || lockedPieces[0].start, start);
   return true;
 }
@@ -807,13 +820,18 @@ function tryUnbend() {
   const pz = lastPointerWorld.z - L.start.z;
   const along = px * ux + pz * uz;
   const perp = Math.abs(-uz * px + ux * pz);
+  // 왔던 길을 '그대로 거꾸로' 따라올 때만 푼다: 선 위에 붙어서(0.5칸 이내),
+  // 꺾인 지점보다 0.6칸 넘게 안쪽이고, 실제로 뒤로 움직이는 중일 때.
+  // (ㄷ자처럼 모서리를 살짝 질러가는 정도로는 풀리지 않음)
   if (perp > CELL_L * 0.5) return false;
-  if (along > len - CELL_L * 0.5) return false;
+  if (along > len - CELL_L * 0.6) return false;
+  if (!(pointerVel.x * ux + pointerVel.z * uz < 0)) return false;
   lockedPieces.pop();
   strokeUsed -= L.cells;
   roads.setLockedPreview(lockedPieces);
   start = { ...L.start };
   startInfo = { start, attached: true };
+  roads.restartPreviewFrom(L.start, L.end); // 꺾인 지점에서부터 부드럽게 줄어들도록
   return true;
 }
 
