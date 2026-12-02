@@ -1,0 +1,252 @@
+/**
+ * 하단 도크 — 큰 원(레벨 게이지) + 항상 떠 있는 궤도 메뉴. (R3: 외관만, 기능 없음)
+ *
+ * - 기본으로 앞쪽 4개(도로·아이템·상점·테크트리)가 큰 원 위 호에 보인다.
+ * - 드래그 / 휠로 궤도를 돌리면 뒤쪽 항목(도감·통계·설정)이 들어온다.
+ * - 손을 떼면 가장 가까운 칸에 스냅, 잠시 뒤 기본 4개로 천천히 돌아온다.
+ * - 숫자(도로 14칸, 레벨 게이지 35%)는 전부 임시 표시값.
+ */
+
+const ICONS = {
+  road: "",
+  items:
+    '<path d="M5 8h14v11H5z"/><path d="M5 8l2-3h10l2 3"/><path d="M9 12h6"/>',
+  shop:
+    '<path d="M4 9l1.5-4h13L20 9"/><path d="M4 9c0 1.7 1.3 3 2.7 3s2.6-1.3 2.6-3c0 1.7 1.2 3 2.7 3s2.7-1.3 2.7-3c0 1.7 1.2 3 2.6 3S20 10.7 20 9"/><path d="M6 12v7h12v-7"/><path d="M10 19v-4h4v4"/>',
+  tech:
+    '<circle cx="12" cy="5" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M12 7v9M12 11H6v5M12 11h6v5"/>',
+  book:
+    '<path d="M4 5.5C6 4.5 9 4.5 12 6c3-1.5 6-1.5 8-.5V19c-2-1-5-1-8 .5-3-1.5-6-1.5-8-.5z"/><path d="M12 6v13.5"/>',
+  stats: '<path d="M5 19V11M10 19V6M15 19v-5M20 19V9"/><path d="M3 19h19"/>',
+  settings:
+    '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
+};
+
+/** 앞쪽 4개가 기본. 순서 = 궤도 위 순서. */
+const ITEMS = [
+  { id: "road", label: "도로", count: 14, charge: 0.6 },
+  { id: "items", label: "아이템" },
+  { id: "shop", label: "상점" },
+  { id: "tech", label: "테크트리" },
+  { id: "book", label: "도감" },
+  { id: "stats", label: "통계" },
+  { id: "settings", label: "설정" },
+];
+
+const STEP = 360 / ITEMS.length; // 칸 사이 각도(°) — 한 바퀴에 딱 맞게
+const FIRST = -1.5 * STEP; // 앞쪽 4칸이 위쪽 호에 좌우대칭
+const VISIBLE = 80; // 이 각도까지는 선명
+const FADE_TO = 115; // 이 각도에서 완전히 사라짐
+const RETURN_MS = 4000; // 손 뗀 뒤 기본 위치로 돌아오기까지
+const LEVEL_PCT = 35; // 임시
+
+const dock = document.getElementById("dock");
+const orbit = document.getElementById("orbit");
+const core = document.getElementById("core");
+const labelEl = document.getElementById("orbit-label");
+const toastEl = document.getElementById("ui-toast");
+
+if (dock && orbit && core) init();
+
+function init() {
+  const fill = core.querySelector(".ring-fill");
+  if (fill) fill.style.strokeDasharray = `${LEVEL_PCT} 100`;
+
+  const els = ITEMS.map((it) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "orb orb-" + it.id;
+    b.setAttribute("aria-label", it.label);
+    b.dataset.label = it.label;
+    if (it.id === "road") {
+      b.innerHTML =
+        '<svg class="orb-ring" viewBox="0 0 100 100" aria-hidden="true">' +
+        '<circle class="ring-track" cx="50" cy="50" r="44"/>' +
+        '<circle class="ring-fill" cx="50" cy="50" r="44" pathLength="100"/></svg>' +
+        '<span class="orb-count">' + it.count + "</span>" +
+        '<span class="orb-unit">칸</span>';
+      b.querySelector(".ring-fill").style.strokeDasharray = `${Math.round(it.charge * 100)} 100`;
+    } else {
+      b.innerHTML =
+        '<svg class="orb-icon" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[it.id] + "</svg>";
+    }
+    orbit.appendChild(b);
+    return b;
+  });
+
+  let offset = 0; // 현재 회전(°)
+  let target = 0;
+  let dragging = null;
+  let lastInteract = 0;
+  let selected = -1;
+
+  const n = ITEMS.length;
+  const span = n * STEP;
+
+  function wrap(a) {
+    a = ((a + 180) % 360 + 360) % 360 - 180;
+    return a;
+  }
+
+  function layout() {
+    const r = orbit.clientWidth / 2;
+    els.forEach((el, i) => {
+      const a = wrap(FIRST + i * STEP + offset);
+      const ad = Math.abs(a);
+      const rad = (a * Math.PI) / 180;
+      const x = Math.sin(rad) * r;
+      const y = -Math.cos(rad) * r;
+      let k = 1;
+      if (ad > VISIBLE) k = Math.max(0, 1 - (ad - VISIBLE) / (FADE_TO - VISIBLE));
+      const s = 0.7 + 0.3 * k;
+      el.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px) scale(${s})`;
+      el.style.opacity = String(k);
+      el.style.pointerEvents = k > 0.5 ? "auto" : "none";
+      el.tabIndex = k > 0.5 ? 0 : -1;
+      el.classList.toggle("is-selected", i === selected);
+    });
+  }
+
+  function snapTarget(v) {
+    return Math.round(v / STEP) * STEP;
+  }
+
+  function tick(now) {
+    if (!dragging && selected < 0 && now - lastInteract > RETURN_MS && target !== 0) {
+      // 기본 4개로 천천히 복귀 — 가장 가까운 0 (span 주기)
+      target = Math.round(offset / span) * span;
+    }
+    if (!dragging) {
+      const d = target - offset;
+      offset += d * 0.14;
+      if (Math.abs(d) < 0.05) {
+        offset = target;
+        if (target !== 0 && Math.abs(target % span) < 1e-6) {
+          offset = target = 0;
+        }
+      }
+    }
+    layout();
+    requestAnimationFrame(tick);
+  }
+
+  function angleAt(e) {
+    const rc = orbit.getBoundingClientRect();
+    const cx = rc.left + rc.width / 2;
+    const cy = rc.top + rc.height / 2;
+    return (Math.atan2(e.clientX - cx, -(e.clientY - cy)) * 180) / Math.PI;
+  }
+
+  dock.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const el = e.target.closest(".orb, .core");
+    if (!el) return;
+    dragging = { a0: angleAt(e), o0: offset, moved: 0, px: 0, x0: e.clientX, y0: e.clientY, id: e.pointerId, el };
+    el.setPointerCapture(e.pointerId);
+  });
+
+  dock.addEventListener("pointermove", (e) => {
+    if (!dragging || e.pointerId !== dragging.id) return;
+    dragging.px = Math.max(dragging.px, Math.hypot(e.clientX - dragging.x0, e.clientY - dragging.y0));
+    if (dragging.el === core) return; // 큰 원은 누르기만 (회전은 작은 원에서)
+    const da = wrap(angleAt(e) - dragging.a0);
+    dragging.moved = Math.max(dragging.moved, Math.abs(da));
+    if (dragging.moved > 4 && dragging.px > 6) {
+      offset = dragging.o0 + da;
+      dock.classList.add("is-rotating");
+    }
+  });
+
+  function endDrag(e) {
+    if (!dragging || e.pointerId !== dragging.id) return;
+    const wasClick = !dock.classList.contains("is-rotating") && dragging.px <= 10;
+    const el = dragging.el;
+    dragging = null;
+    dock.classList.remove("is-rotating");
+    target = snapTarget(offset);
+    lastInteract = performance.now();
+    if (wasClick && el) activate(el);
+  }
+  dock.addEventListener("pointerup", endDrag);
+  dock.addEventListener("pointercancel", endDrag);
+
+  dock.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      target = snapTarget(target + (e.deltaY > 0 ? -STEP : STEP));
+      lastInteract = performance.now();
+    },
+    { passive: false }
+  );
+
+  // 키보드: 버튼은 click 으로만 (pointer 경로와 중복 방지)
+  dock.addEventListener("click", (e) => {
+    if (e.detail !== 0) return; // 마우스·터치 클릭은 pointerup 에서 처리
+    const el = e.target.closest(".orb, .core");
+    if (el) activate(el);
+  });
+
+  function activate(el) {
+    lastInteract = performance.now();
+    if (el === core) {
+      showToast("도시 레벨 1 · 다음 레벨까지 " + (100 - LEVEL_PCT) + "%");
+      return;
+    }
+    const i = els.indexOf(el);
+    if (i < 0) return;
+    selected = selected === i ? -1 : i;
+    // 누른 항목을 맨 위(가운데)로 돌려 보여준다
+    // 선택 해제하면 기본 위치로 복귀.
+    if (selected >= 0) {
+      const a = FIRST + i * STEP;
+      target = nearestEquivalent(-a, offset);
+      showToast(ITEMS[i].label + " · 준비 중이에요");
+    } else {
+      target = nearestEquivalent(0, offset);
+    }
+  }
+
+  function nearestEquivalent(v, ref) {
+    // v 와 같은 위치(span 주기) 중 ref 에 가장 가까운 값
+    const k = Math.round((ref - v) / span);
+    return v + k * span;
+  }
+
+  // hover 라벨 (데스크톱)
+  els.forEach((el) => {
+    el.addEventListener("pointerenter", () => {
+      if (labelEl) {
+        labelEl.textContent = el.dataset.label;
+        labelEl.classList.add("is-in");
+      }
+    });
+    el.addEventListener("pointerleave", () => labelEl && labelEl.classList.remove("is-in"));
+  });
+
+  // 일시정지 버튼도 외관만
+  const pause = document.getElementById("hud-pause");
+  pause?.addEventListener("click", () => showToast("일시정지 · 준비 중이에요"));
+
+  let toastTimer = 0;
+  function showToast(text) {
+    if (!toastEl) return;
+    clearTimeout(toastTimer);
+    toastEl.textContent = text;
+    toastEl.hidden = false;
+    toastEl.classList.remove("is-in");
+    void toastEl.offsetWidth;
+    toastEl.classList.add("is-in");
+    toastTimer = setTimeout(() => {
+      toastEl.classList.remove("is-in");
+      setTimeout(() => {
+        if (!toastEl.classList.contains("is-in")) toastEl.hidden = true;
+      }, 220);
+    }, 1400);
+  }
+
+  window.addEventListener("resize", layout);
+  layout();
+  requestAnimationFrame(tick);
+}

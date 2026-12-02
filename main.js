@@ -28,6 +28,9 @@ import {
 import { orderBg } from "./z-order.js";
 
 const canvas = document.getElementById("game");
+/** 모바일(터치) 여부 — wireHints() 보다 먼저 선언돼야 함 */
+const IS_COARSE = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+const COPY_CAMERA_TOUCH = "두 손가락으로 확대·축소, 빈 곳을 끌어 이동";
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setClearColor(tokens.bg, 1);
@@ -307,8 +310,77 @@ const pan = createPanController({
     applyLookAt();
   },
   spaceHeld: () => spaceDown && !drawing,
-  isSuspended: () => drawing,
+  isSuspended: () => drawing || gesture != null,
 });
+
+/* ───── 모바일 터치: 두 손가락 = 확대·축소+이동, 한 손가락(도로 점 밖) = 이동 ───── */
+/** pointerId → client 좌표 (touch 만) */
+const touches = new Map();
+/** { anchor: world, d0, f0, tap, x0, y0 } — 손가락 아래 월드 점을 고정하는 방식 */
+let gesture = null;
+
+function worldFromClient(cx, cy) {
+  const rect = canvas.getBoundingClientRect();
+  return worldFromNdc(
+    ((cx - rect.left) / rect.width) * 2 - 1,
+    -((cy - rect.top) / rect.height) * 2 + 1
+  );
+}
+
+function touchCentroid() {
+  let x = 0;
+  let y = 0;
+  for (const p of touches.values()) {
+    x += p.x;
+    y += p.y;
+  }
+  const n = Math.max(1, touches.size);
+  return { x: x / n, y: y / n };
+}
+
+function touchDist() {
+  const [a, b] = [...touches.values()];
+  return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+}
+
+function beginGesture(tap = false) {
+  const c = touchCentroid();
+  gesture = {
+    anchor: worldFromClient(c.x, c.y),
+    d0: touchDist(),
+    f0: frustum,
+    tap,
+    x0: c.x,
+    y0: c.y,
+  };
+  frustumTarget = frustum;
+  zoomPivot = null;
+  document.body.classList.add("is-gesture");
+}
+
+function updateGesture() {
+  if (!gesture || !gesture.anchor) return;
+  const c = touchCentroid();
+  if (gesture.tap && Math.hypot(c.x - gesture.x0, c.y - gesture.y0) > 8) gesture.tap = false;
+  if (touches.size >= 2 && gesture.d0 > 0) {
+    const d = touchDist();
+    if (d > 0) {
+      frustum = frustumTarget = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, (gesture.f0 * gesture.d0) / d));
+      applyFrustum();
+    }
+  }
+  const w = worldFromClient(c.x, c.y);
+  if (!w) return;
+  lookAt.x += gesture.anchor.x - w.x;
+  lookAt.z += gesture.anchor.z - w.z;
+  applyLookAt();
+  if (!gesture.tap) dismissCameraHint();
+}
+
+function endGesture() {
+  gesture = null;
+  document.body.classList.remove("is-gesture");
+}
 
 const cursors = createCursorController({
   target: canvas,
@@ -338,6 +410,24 @@ canvas.addEventListener(
 );
 
 canvas.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "touch") {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* 합성 이벤트 등 — 캡처 없이 진행 */
+    }
+    if (touches.size >= 2) {
+      // 그리던 획은 취소(커밋 없음) → 핀치로 전환
+      if (drawing) {
+        drawing = false;
+        endStroke();
+      }
+      beginGesture(false);
+      return;
+    }
+    if (gesture) return;
+  }
   if (pan.onPointerDown(e)) {
     canvas.setPointerCapture(e.pointerId);
     if (e.button === 2) dismissCameraHint("pan-right");
@@ -354,12 +444,18 @@ canvas.addEventListener("pointerdown", (e) => {
   startInfo = resolveStrokeStart(p, roads.segments);
   if (!startInfo.start) {
     startInfo = null;
+    if (e.pointerType === "touch") {
+      // 모바일: 도로 점 밖을 한 손가락으로 끌면 화면 이동. 그냥 탭이면 이유 안내.
+      beginGesture(true);
+      return;
+    }
     pulseDeny("snap");
     showFailToast(COPY_OFF_ROAD);
     return;
   }
   canvas.setPointerCapture(e.pointerId);
   drawing = true;
+  document.body.classList.add("is-drawing");
   start = startInfo.start;
   lastSnapped = null;
   lastPointerWorld = p;
@@ -372,6 +468,13 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 
 canvas.addEventListener("pointermove", (e) => {
+  if (e.pointerType === "touch" && touches.has(e.pointerId)) {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (gesture) {
+      updateGesture();
+      return;
+    }
+  }
   if (pan.onPointerMove(e)) {
     cursors.refresh();
     return;
@@ -394,6 +497,22 @@ canvas.addEventListener("pointerleave", () => {
 });
 
 canvas.addEventListener("pointerup", (e) => {
+  if (e.pointerType === "touch") {
+    touches.delete(e.pointerId);
+    if (gesture) {
+      if (touches.size >= 1) {
+        beginGesture(false); // 남은 손가락으로 계속 이동
+      } else {
+        const wasTap = gesture.tap;
+        endGesture();
+        if (wasTap) {
+          pulseDeny("snap");
+          showFailToast(COPY_OFF_ROAD);
+        }
+      }
+      return;
+    }
+  }
   if (pan.active) {
     pan.onPointerUp(e);
     cursors.refresh();
@@ -424,7 +543,11 @@ canvas.addEventListener("pointerup", (e) => {
   cursors.refresh();
 });
 
-canvas.addEventListener("pointercancel", () => {
+canvas.addEventListener("pointercancel", (e) => {
+  if (e.pointerType === "touch") {
+    touches.delete(e.pointerId);
+    if (touches.size === 0) endGesture();
+  }
   pan.cancel();
   drawing = false;
   endStroke();
@@ -442,6 +565,7 @@ function endStroke() {
   roads.setDots([]);
   grid.hide();
   if (countEl) countEl.hidden = true;
+  document.body.classList.remove("is-drawing");
 }
 
 /** Recompute preview from start + last pointer (+ Shift lock). */
@@ -526,7 +650,7 @@ function wireHints() {
     emptyHint.classList.remove("is-in", "is-out");
   }
   if (cameraHint) {
-    cameraHint.textContent = copy.cameraHint;
+    cameraHint.textContent = IS_COARSE ? COPY_CAMERA_TOUCH : copy.cameraHint;
     cameraHint.hidden = true;
     cameraHint.classList.remove("is-in", "is-out");
   }
