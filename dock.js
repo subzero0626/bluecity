@@ -213,17 +213,41 @@ function init() {
   dock.addEventListener("pointerup", endDrag);
   dock.addEventListener("pointercancel", endDrag);
 
-  dock.addEventListener(
+  // 휠: 도크 영역(궤도 원 범위) 위에서는 궤도만 돌리고 화면 확대는 막는다.
+  // 원이 돌아서 커서 밑에서 빠져나가도 같은 영역이면 계속 궤도로 처리.
+  let wheelAcc = 0;
+  let wheelLockUntil = 0;
+  function inDockZone(e) {
+    const rc = orbit.getBoundingClientRect();
+    const cx = rc.left + rc.width / 2;
+    const cy = rc.top + rc.height / 2;
+    const orb = els[0]?.offsetWidth || 50;
+    const r = rc.width / 2 + orb / 2 + 12;
+    return Math.hypot(e.clientX - cx, e.clientY - cy) <= r;
+  }
+  window.addEventListener(
     "wheel",
     (e) => {
+      const now = performance.now();
+      if (!inDockZone(e) && now > wheelLockUntil) return;
       e.preventDefault();
       e.stopPropagation();
-      target = snapTarget(target + (e.deltaY > 0 ? -STEP : STEP));
-      lastInteract = performance.now();
+      wheelLockUntil = now + 250;
+      // 마우스 한 칸 = 한 칸, 트랙패드는 누적
+      let ticks;
+      if (e.deltaMode === 1 || Math.abs(e.deltaY) >= 50) ticks = Math.sign(e.deltaY);
+      else {
+        wheelAcc += e.deltaY;
+        ticks = Math.trunc(wheelAcc / 100);
+        wheelAcc -= ticks * 100;
+      }
+      if (!ticks) return;
+      target = snapTarget(target - ticks * STEP);
+      lastInteract = now;
       returning = false;
       ret = null;
     },
-    { passive: false }
+    { passive: false, capture: true }
   );
 
   // 키보드: 버튼은 click 으로만 (pointer 경로와 중복 방지)
