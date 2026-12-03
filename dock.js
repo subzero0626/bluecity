@@ -292,10 +292,6 @@ function init() {
     el.addEventListener("pointerleave", () => labelEl && labelEl.classList.remove("is-in"));
   });
 
-  // 일시정지 버튼도 외관만
-  const pause = document.getElementById("hud-pause");
-  pause?.addEventListener("click", () => showToast("일시정지 · 준비 중이에요"));
-
   let toastTimer = 0;
   function showToast(text) {
     if (!toastEl) return;

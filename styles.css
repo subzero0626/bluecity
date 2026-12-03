@@ -571,39 +571,6 @@ body {
   pointer-events: none;
 }
 
-/* 우상단 일시정지 */
-.hud-pause {
-  pointer-events: auto;
-  position: absolute;
-  top: calc(var(--frame-inset) + var(--safe-t) + 12px);
-  right: calc(var(--frame-inset) + var(--safe-r) + 12px);
-  width: var(--hud-hit);
-  height: var(--hud-hit);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border-radius: 50%;
-  border: 1px solid var(--color-panel-line);
-  background: var(--color-panel);
-  box-shadow: 0 2px 8px var(--color-shadow);
-  cursor: var(--cursor-hud);
-  transition: transform var(--motion-hud-hover) var(--motion-ease);
-}
-.hud-pause span {
-  width: 5px;
-  height: 16px;
-  border-radius: 2px;
-  background: var(--color-accent);
-}
-.hud-pause:hover { transform: scale(1.05); }
-.hud-pause:active { transform: scale(0.94); }
-.hud-pause:focus { outline: none; }
-.hud-pause:focus-visible {
-  outline: var(--focus-ring-width) solid var(--focus-ring-color);
-  outline-offset: var(--focus-ring-offset);
-}
-
 /* 하단 도크 — 큰 원 중심을 기준점으로 */
 .dock {
   position: absolute;
@@ -903,19 +870,6 @@ body.is-gesture .dock * {
 .orb-count { color: #ffffff; }
 .orb-unit { color: rgba(255, 255, 255, 0.82); }
 
-/* 일시정지: 아이콘만 */
-.hud-pause {
-  border: none;
-  background: transparent;
-  box-shadow: none;
-}
-.hud-pause svg {
-  width: 26px;
-  height: 26px;
-  fill: var(--color-accent);
-}
-.hud-pause:hover { transform: none; opacity: 0.8; }
-
 /* R4: 도로 칸 변화 시 숫자가 살짝 튐 */
 .orb-count.is-bump {
   animation: orb-bump 320ms var(--motion-ease);
@@ -953,3 +907,28 @@ body.is-gesture .dock * {
 }
 .core .arc-fill { transition: stroke-dasharray 300ms linear; }
 .core.is-full .arc-fill { stroke: #7fa8f0; }
+
+/* 모바일: 작은 폰에서 도크·글자 크기 축소, 주소창 변화에도 화면 꽉 채움 */
+html,
+body,
+#app {
+  height: 100dvh;
+}
+@media (max-width: 380px), (max-height: 420px) {
+  :root {
+    --core-size: 120px;
+    --orb-size: 40px;
+    --orbit-r: 96px;
+  }
+}
+@media (max-width: 640px) {
+  .empty-hint,
+  .camera-hint,
+  .ui-toast,
+  .toast-fail {
+    max-width: calc(100vw - 2rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.8rem;
+  }
+}

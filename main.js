@@ -203,15 +203,21 @@ let selection = null;
 /** Fail toast / deny flash treated as toast for Esc order. */
 let toastUntil = 0;
 
-function applyFrustum() {
+/** 화면 반폭/반높이(월드). 세로 화면(폰)에서는 짧은 쪽(가로)에 frustum 을 맞춰 너무 확대돼 보이지 않게 */
+function viewHalves() {
   const a = window.innerWidth / Math.max(1, window.innerHeight);
-  camera.left = -frustum * a;
-  camera.right = frustum * a;
-  camera.top = frustum;
-  camera.bottom = -frustum;
+  return a >= 1 ? { x: frustum * a, y: frustum } : { x: frustum, y: frustum / a };
+}
+
+function applyFrustum() {
+  const v = viewHalves();
+  camera.left = -v.x;
+  camera.right = v.x;
+  camera.top = v.y;
+  camera.bottom = -v.y;
   camera.updateProjectionMatrix();
-  // 2px nudge → world (ortho: worldPerPx = 2*frustum / height)
-  roads.setPixelScale((2 * frustum) / Math.max(1, window.innerHeight));
+  // 2px nudge → world (ortho: worldPerPx = 2*halfHeight / height)
+  roads.setPixelScale((2 * v.y) / Math.max(1, window.innerHeight));
 }
 
 function resize() {
@@ -337,9 +343,7 @@ function panBounds() {
     return { minX: -h, maxX: h, minZ: -h, maxZ: h };
   }
 
-  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-  const viewHalfX = frustum * aspect;
-  const viewHalfZ = frustum;
+  const { x: viewHalfX, y: viewHalfZ } = viewHalves();
   const keepX = viewHalfX * PAN_CLAMP_KEEP_FRAC;
   const keepZ = viewHalfZ * PAN_CLAMP_KEEP_FRAC;
 
