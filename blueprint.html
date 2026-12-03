@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Blue City · 게임 설계도</title>
+<style>
+  :root {
+    --blue: #1e6fff;
+    --ink: #14284b;
+    --soft: #eaf1fc;
+    --line: #b9cbe6;
+    --muted: #6d86ad;
+  }
+  html, body { margin: 0; height: 100%; background: #fff; color: var(--ink);
+    font-family: system-ui, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; overflow: hidden; }
+  #view { position: fixed; inset: 0; cursor: grab; touch-action: none; }
+  #view.drag { cursor: grabbing; }
+  #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  svg#links { position: absolute; overflow: visible; left: 0; top: 0; pointer-events: none; }
+  svg#links path { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; }
+  .node { position: absolute; white-space: nowrap; border-radius: 999px; padding: 7px 14px;
+    font-size: 13px; line-height: 1.35; background: #fff; border: 1.5px solid var(--line);
+    transition: left .35s ease, top .35s ease, opacity .25s ease; user-select: none; }
+  .node.has-kids { cursor: pointer; }
+  .node.has-kids::after { content: attr(data-count); margin-left: 8px; font-size: 11px; color: var(--muted); }
+  .node.open-kids::after { content: "−"; }
+  .node.root { font-size: 22px; font-weight: 800; padding: 14px 26px; background: var(--blue);
+    color: #fff; border: none; box-shadow: 0 8px 24px rgba(30,111,255,.25); }
+  .node.root::after { content: none; }
+  .node.d1 { font-size: 15px; font-weight: 700; background: var(--soft); border-color: transparent; color: var(--ink); }
+  .node.hidden { opacity: 0; pointer-events: none; }
+  /* 상태: 확정 = 꽉 찬 파랑 점, 임시 = 빈 점, 미정 = 점선 테두리, 완료 = 체크 */
+  .tag { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
+  .s-fixed .tag { background: var(--blue); }
+  .s-temp .tag { border: 1.5px solid var(--blue); width: 6px; height: 6px; }
+  .s-open { border-style: dashed; color: var(--muted); }
+  .s-open .tag { background: transparent; }
+  .s-done .tag { background: none; width: auto; height: auto; color: var(--blue); font-weight: 800; }
+  .s-done .tag::before { content: "✓"; }
+  .s-next { border-color: var(--blue); }
+  .s-next .tag { background: none; width: auto; height: auto; color: var(--blue); font-weight: 800; }
+  .s-next .tag::before { content: "▶"; font-size: 10px; }
+  #bar { position: fixed; top: 14px; right: 16px; display: flex; gap: 8px; z-index: 2; }
+  #bar button { border: 1.5px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px;
+    padding: 7px 14px; font-size: 13px; cursor: pointer; }
+  #legend { position: fixed; left: 16px; bottom: 14px; display: flex; gap: 14px; font-size: 12px; color: var(--muted);
+    background: rgba(255,255,255,.9); padding: 8px 14px; border-radius: 999px; z-index: 2; }
+  #legend span { display: inline-flex; align-items: center; }
+  #stamp { position: fixed; left: 18px; top: 16px; font-size: 12px; color: var(--muted); z-index: 2; }
+</style>
+</head>
+<body>
+<div id="stamp">Blue City 게임 설계도 · 2026-12-03 기준</div>
+<div id="bar">
+  <button id="expand" type="button">모두 펼치기</button>
+  <button id="collapse" type="button">모두 접기</button>
+  <button id="fit" type="button">화면 맞춤</button>
+</div>
+<div id="legend">
+  <span class="s-fixed"><i class="tag"></i>확정</span>
+  <span class="s-temp"><i class="tag"></i>임시(수치·방향 바뀔 수 있음)</span>
+  <span class="s-open" style="border:none"><i class="tag" style="border:1.5px dashed #6d86ad;width:6px;height:6px"></i>미정·논의 필요</span>
+  <span class="s-done"><i class="tag"></i>구현됨</span>
+  <span class="s-next"><i class="tag"></i>다음 작업</span>
+  <span>· 휠 = 확대·축소 · 드래그 = 이동 · 가지 클릭 = 펼치기/접기</span>
+</div>
+<div id="view"><div id="world"><svg id="links"></svg></div></div>
+
+<script>
+/*
+ * 설계도 내용. 고칠 때는 여기만 바꾸면 된다.
+ * s: fixed(확정) · temp(임시) · open(미정) · done(구현됨) · next(다음 작업)
+ * side: 큰 가지가 놓일 쪽 (r 오른쪽 / l 왼쪽)
+ */
+const MAP = {
+  t: "Blue City",
+  c: [
+    { t: "핵심 방향", side: "l", c: [
+      { t: "경영 시뮬이 아니라 '도시 풍경 창작'", s: "fixed" },
+      { t: "도로를 그리면 주변에 집이 저절로 생김", s: "done" },
+      { t: "게임오버·강제 시간 제한 없음", s: "fixed" },
+      { t: "느린 템포 · 방치도 의미 있게", s: "fixed" },
+      { t: "Mini Motorways의 '주차'·'하루' 주기는 쓰지 않음", s: "fixed" },
+    ]},
+    { t: "도로", side: "r", c: [
+      { t: "그리기 규칙", c: [
+        { t: "45° 스냅 (8방향)", s: "done" },
+        { t: "1칸 단위 길이 (대각 = √2칸)", s: "done" },
+        { t: "한 획은 직선만 · 한 번에 칸 수 제한 없음", s: "done" },
+        { t: "첫 도로만 자유 시작, 이후는 기존 도로에서만 연결", s: "done" },
+        { t: "가로지르면 칸 점에서 교차로 자동 생성", s: "done" },
+        { t: "격자는 그리는 동안에만 보임", s: "done" },
+      ]},
+      { t: "도로 충전", c: [
+        { t: "시간마다 1칸 충전 (분 단위)", s: "temp" },
+        { t: "방치 중엔 '방치 효율 %'로 충전, 한도 있음", s: "temp" },
+        { t: "남은 칸만큼만 깔 수 있음", s: "done" },
+      ]},
+      { t: "모양", c: [
+        { t: "얇게 (칸의 0.4배) · 테두리 없음", s: "done" },
+        { t: "끝은 둥근 캡", s: "done" },
+        { t: "교차로 안쪽 모서리 둥글게?", s: "open" },
+        { t: "차선·횡단보도 등 표시", s: "open" },
+      ]},
+      { t: "되돌리기(Z) · 자동 저장", s: "done" },
+    ]},
+    { t: "건물", side: "r", c: [
+      { t: "자동 생성", c: [
+        { t: "도로 옆 빈 곳에 저절로 생김", s: "done" },
+        { t: "길에 바짝 붙고, 도로색 진입로로 연결", s: "done" },
+        { t: "길 방향을 따라 앉음", s: "done" },
+      ]},
+      { t: "1단계 소형 6종", s: "done", c: [
+        { t: "박공 기본 · 굴뚝 박공 · ㄱ자 박공", s: "done" },
+        { t: "외쪽 지붕 · 반원 지붕 · 별채 딸린 박공", s: "done" },
+      ]},
+      { t: "고층화 (업그레이드)", c: [
+        { t: "2단계 중형 6종 · 3단계 대형 4종 (모양만 있음)", s: "temp" },
+        { t: "설계도를 놓은 곳 중심으로 주변이 높아짐", s: "fixed" },
+        { t: "새 건물은 낮게 생긴 뒤 천천히 자람", s: "fixed" },
+        { t: "도로 3칸 높이 이하", s: "fixed" },
+        { t: "최대 단계: 기획 4단계 vs 지금 3단계", s: "open" },
+        { t: "단계별 색 (파랑→남색→청보라) vs 건물 단색 규칙", s: "open" },
+      ]},
+    ]},
+    { t: "배치 요소", side: "r", c: [
+      { t: "필수 요소", c: [
+        { t: "공원 · 상점 · 학교 · 공장 · 랜드마크", s: "fixed" },
+        { t: "상점에서 확정 구매 (설계도)", s: "fixed" },
+        { t: "도로에 닿아야 놓을 수 있음", s: "fixed" },
+        { t: "행복에 큰 영향", s: "fixed" },
+      ]},
+      { t: "장식 요소", c: [
+        { t: "카드팩에서 랜덤 획득", s: "fixed" },
+        { t: "아무 데나 놓을 수 있음", s: "fixed" },
+        { t: "도감에 모임 · 행복 소폭 +", s: "fixed" },
+      ]},
+      { t: "배치 요소에 설계도로 업그레이드?", s: "open" },
+    ]},
+    { t: "경제", side: "l", c: [
+      { t: "설계도 (단일 재화)", c: [
+        { t: "얻기: 행복 생산 · 공장 · 중복 카드", s: "fixed" },
+        { t: "쓰기: 필수 요소 구매 · 고층화 · 테크트리", s: "fixed" },
+        { t: "UI에선 아이템 탭 안에 있음", s: "fixed" },
+      ]},
+      { t: "행복도 (가제)", c: [
+        { t: "집마다 숨은 값", s: "fixed" },
+        { t: "랜드마크·편의시설 + / 공장 −", s: "fixed" },
+        { t: "같은 시설을 몰아 놓으면 효과 감소", s: "fixed" },
+        { t: "행복한 집일수록 하트가 자주 떠오름", s: "fixed" },
+      ]},
+      { t: "레벨", c: [
+        { t: "큰 원 게이지 · 줄지 않음", s: "fixed" },
+        { t: "레벨업 → 새 필수 요소 열림", s: "fixed" },
+      ]},
+      { t: "카드팩", c: [
+        { t: "시간이 아니라 도로를 일정 칸 깔 때마다", s: "fixed" },
+        { t: "중복 카드 → 설계도", s: "fixed" },
+      ]},
+      { t: "모든 수치는 임시 → 밸런스 회의에서 확정", s: "temp" },
+    ]},
+    { t: "테크트리", side: "l", c: [
+      { t: "도로 충전 속도", s: "temp" },
+      { t: "저장 한도", s: "temp" },
+      { t: "방치 효율 · 방치 한도", s: "temp" },
+      { t: "편의 기능", s: "temp" },
+      { t: "미니게임", s: "open" },
+    ]},
+    { t: "UI", side: "l", c: [
+      { t: "로고 없음 · 둥근 액자 테두리 · 우상단 일시정지", s: "done" },
+      { t: "하단 중앙 큰 원 = 레벨 게이지 (도로 충전 반원)", s: "done" },
+      { t: "궤도 메뉴 (항상 떠 있음)", c: [
+        { t: "기본 4개: 도로 · 아이템 · 상점 · 테크트리", s: "done" },
+        { t: "돌리면: 도감 · 통계 · 설정", s: "temp" },
+        { t: "실제 기능 연결", s: "open" },
+      ]},
+      { t: "모바일", c: [
+        { t: "한 손가락 = 도로 그리기", s: "done" },
+        { t: "두 손가락 = 확대·축소·이동", s: "done" },
+        { t: "도로 점 밖 한 손가락 드래그 = 이동", s: "done" },
+      ]},
+    ]},
+    { t: "비주얼 규칙", side: "r", c: [
+      { t: "색", c: [
+        { t: "파랑·흰 기본, 대부분 단색 · 바닥 흰색, 도로 옅은 회색", s: "fixed" },
+        { t: "건물은 파란색 한 가지 (면 명암으로만 구분)", s: "fixed" },
+        { t: "경고색(빨강)은 '불가' 표시에만", s: "fixed" },
+      ]},
+      { t: "형태", c: [
+        { t: "직각 없음 · 모든 모서리 둥글게", s: "fixed" },
+        { t: "문·창문·층 구분 없음 (실루엣으로만 개성)", s: "fixed" },
+        { t: "덩어리는 면을 공유하며 한 몸처럼 · 이음 자리는 각지게", s: "fixed" },
+      ]},
+      { t: "빛·그림자", c: [
+        { t: "부드럽게 번지는 그림자 (오른쪽 위 해)", s: "done" },
+        { t: "해를 등진 면은 부드럽게 어둡게", s: "done" },
+        { t: "굴뚝이 지붕에 드리우는 그림자", s: "open" },
+      ]},
+      { t: "고정 사선 카메라 · 카메라 회전 없음", s: "fixed" },
+    ]},
+    { t: "개발 순서", side: "l", c: [
+      { t: "R3 UI 외관", s: "done" },
+      { t: "R4 저장 · 도로 충전", s: "done" },
+      { t: "오브젝트 개선 (건물·그림자·직각 없앰)", s: "done" },
+      { t: "R5 필수 요소 · 행복 · 설계도", s: "next" },
+      { t: "고층화", s: "temp" },
+      { t: "카드팩 · 도감", s: "temp" },
+      { t: "밸런스 회의 (에이전트끼리 수치 결정)", s: "temp" },
+      { t: "테크트리", s: "temp" },
+    ]},
+  ],
+};
+
+/* ───────── 그리기 ───────── */
+const world = document.getElementById("world");
+const svg = document.getElementById("links");
+const view = document.getElementById("view");
+const NODE_H = 34, GAP = 10, COL_GAP = 70;
+let uid = 0;
+
+function build(n, depth, parent, side) {
+  n.id = uid++;
+  n.depth = depth;
+  n.parent = parent;
+  n.side = depth === 1 ? n.side : parent ? parent.side : null;
+  if (depth >= 1 && !n.side) n.side = side;
+  n.open = depth < 1 || (depth === 1); // 처음엔 큰 가지까지만 펼침 + 그 아래 1단계
+  const el = document.createElement("div");
+  el.className = "node" + (depth === 0 ? " root" : depth === 1 ? " d1" : "") + (n.s ? " s-" + n.s : "");
+  el.innerHTML = (n.s ? '<i class="tag"></i>' : "") + n.t;
+  if (n.c && depth > 0) {
+    el.classList.add("has-kids");
+    el.dataset.count = "+" + n.c.length;
+    el.addEventListener("click", (e) => {
+      if (moved) return;
+      n.open = !n.open;
+      layout();
+    });
+  }
+  world.appendChild(el);
+  n.el = el;
+  (n.c || []).forEach((k) => build(k, depth + 1, n, n.side));
+}
+build(MAP, 0, null, null);
+
+function visibleKids(n) {
+  return n.c && n.open ? n.c : [];
+}
+function measure(n) {
+  n.w = n.el.offsetWidth;
+  n.h = n.el.offsetHeight;
+  (n.c || []).forEach(measure);
+}
+function subH(n) {
+  const kids = visibleKids(n);
+  if (!kids.length) return (n.sh = Math.max(n.h, NODE_H));
+  const sum = kids.reduce((a, k) => a + subH(k), 0) + GAP * (kids.length - 1);
+  return (n.sh = Math.max(n.h, sum));
+}
+
+function layout() {
+  measure(MAP);
+  const sides = { r: MAP.c.filter((b) => b.side === "r"), l: MAP.c.filter((b) => b.side === "l") };
+  // 깊이별 열 위치: 그 깊이에서 가장 넓은 노드 기준
+  const colW = {};
+  (function walk(n) {
+    if (n.depth > 0) {
+      const key = n.side + n.depth;
+      colW[key] = Math.max(colW[key] || 0, n.w);
+    }
+    (n.c || []).forEach(walk);
+  })(MAP);
+  const colX = (side, d) => {
+    let x = MAP.w / 2 + COL_GAP + 20;
+    for (let i = 1; i < d; i++) x += (colW[side + i] || 0) + COL_GAP;
+    return x;
+  };
+  MAP.x = -MAP.w / 2;
+  MAP.y = -MAP.h / 2;
+  const BR_GAP = 26;
+  for (const side of ["r", "l"]) {
+    const list = sides[side];
+    list.forEach(subH);
+    const total = list.reduce((a, b) => a + b.sh, 0) + BR_GAP * (list.length - 1);
+    let y = -total / 2;
+    for (const b of list) {
+      place(b, y, side, colX);
+      y += b.sh + BR_GAP;
+    }
+  }
+  // 숨김 처리
+  (function vis(n, shown) {
+    n.el.classList.toggle("hidden", !shown);
+    if (n.el.classList.contains("has-kids")) n.el.classList.toggle("open-kids", n.open);
+    (n.c || []).forEach((k) => vis(k, shown && n.open));
+  })(MAP, true);
+  for (const n of all()) {
+    n.el.style.left = n.x + "px";
+    n.el.style.top = n.y + "px";
+  }
+  drawLinks();
+}
+
+function place(n, top, side, colX) {
+  const kids = visibleKids(n);
+  n.y = top + n.sh / 2 - n.h / 2;
+  const cx = colX(side, n.depth);
+  n.x = side === "r" ? cx : -cx - n.w;
+  let y = top + (n.sh - (kids.reduce((a, k) => a + k.sh, 0) + GAP * Math.max(0, kids.length - 1))) / 2;
+  for (const k of kids) {
+    place(k, y, side, colX);
+    y += k.sh + GAP;
+  }
+  // 접힌 자식은 부모 자리로 모아 둔다 (펼칠 때 부드럽게 나오도록)
+  if (!n.open && n.c) (function stack(m) { for (const k of m.c || []) { k.x = n.x; k.y = n.y; stack(k); } })(n);
+}
+
+function* all(n = MAP) {
+  yield n;
+  for (const k of n.c || []) yield* all(k);
+}
+
+function drawLinks() {
+  let d = "";
+  (function walk(n) {
+    for (const k of visibleKids(n)) {
+      const right = k.side === "r";
+      const x1 = n.depth === 0 ? (right ? n.x + n.w : n.x) : right ? n.x + n.w : n.x;
+      const y1 = n.y + n.h / 2;
+      const x2 = right ? k.x : k.x + k.w;
+      const y2 = k.y + k.h / 2;
+      const mx = (x1 + x2) / 2;
+      d += `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2} `;
+      walk(k);
+    }
+  })(MAP);
+  svg.innerHTML = `<path d="${d}"/>`;
+}
+
+/* ───────── 이동·확대 ───────── */
+let scale = 1, tx = innerWidth / 2, ty = innerHeight / 2;
+function apply() {
+  world.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`;
+}
+view.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const k = e.deltaY > 0 ? 1 / 1.1 : 1.1;
+  const ns = Math.min(2.5, Math.max(0.25, scale * k));
+  tx = e.clientX - (e.clientX - tx) * (ns / scale);
+  ty = e.clientY - (e.clientY - ty) * (ns / scale);
+  scale = ns;
+  apply();
+}, { passive: false });
+let drag = null, moved = false;
+view.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY }; moved = false; });
+addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 3) { moved = true; view.classList.add("drag"); }
+  tx += dx; ty += dy; drag = { x: e.clientX, y: e.clientY };
+  apply();
+});
+addEventListener("pointerup", () => { drag = null; view.classList.remove("drag"); setTimeout(() => (moved = false), 0); });
+
+function fit() {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const n of all()) {
+    if (n.el.classList.contains("hidden")) continue;
+    minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
+    maxX = Math.max(maxX, n.x + n.w); maxY = Math.max(maxY, n.y + n.h);
+  }
+  const pad = 70;
+  scale = Math.min(1.4, (innerWidth - pad * 2) / (maxX - minX), (innerHeight - pad * 2) / (maxY - minY));
+  tx = innerWidth / 2 - ((minX + maxX) / 2) * scale;
+  ty = innerHeight / 2 - ((minY + maxY) / 2) * scale;
+  apply();
+}
+function setAll(open) {
+  for (const n of all()) if (n.depth > 0 && n.c) n.open = open;
+  layout();
+  setTimeout(fit, 380);
+}
+document.getElementById("expand").onclick = () => setAll(true);
+document.getElementById("collapse").onclick = () => setAll(false);
+document.getElementById("fit").onclick = fit;
+
+layout();
+fit();
+addEventListener("resize", fit);
+</script>
+</body>
+</html>

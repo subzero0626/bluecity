@@ -22,6 +22,8 @@ export const tokens = {
   building: 0xcddff6,
   buildingPointA: 0xdce8fa,
   buildingPointB: 0xeaf1fc,
+  /** 건물(buildings.js) 전체 단색: 2026-12-03 사용자 확정 — 파란색 한 가지, 문·창문·층 구분 없음 */
+  buildingBlue: 0x4f82d9,
   /** 박공 지붕 진한 파랑 / 평지붕 중간 파랑 */
   roof: 0x3b5f9c,
   roofFlat: 0x7094c8,
@@ -88,9 +90,10 @@ export const CELL_DIAG = CELL_L * Math.SQRT2;
  * --size-car             0.12L
  */
 export const HOUSE_FOOTPRINT = CELL_L * 0.45;
-export const ROAD_WIDTH = CELL_L * 0.55;
+/** 2026-12-03 사용자: 도로를 더 얇게 (0.55 → 0.4) */
+export const ROAD_WIDTH = CELL_L * 0.4;
 export const SIZE_CAR = CELL_L * 0.12;
-export const SIZE_CAR_VS_ROAD = 0.22;
+export const SIZE_CAR_VS_ROAD = 0.3; // 도로가 얇아져도 차 크기 유지
 /** --size-tree-height / --size-tree-crown */
 export const SIZE_TREE_HEIGHT = CELL_L * 0.4;
 export const SIZE_TREE_CROWN = CELL_L * 0.18;
@@ -193,7 +196,8 @@ export const roadEdge = {
 /** Density (× L or rates) from design A + backlog 10 surface tune. */
 export const density = {
   houseGapMin: 0.75 * CELL_L,
-  houseRoadClear: 0.25 * CELL_L,
+  /** 2026-12-03 사용자: 집을 길에 더 붙임 (0.25 → 0.04), 사이는 진입로로 잇는다 */
+  houseRoadClear: 0.04 * CELL_L,
   housePerEmpty: 0.35,
   treeGapMin: 0.5 * CELL_L,
   treePerEmpty: 0.2,

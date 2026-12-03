@@ -4,7 +4,8 @@ import { ROAD_WIDTH, tokens } from "./tokens.js";
 import { orderRoad } from "./z-order.js";
 
 const ROAD_Y = 0.03;
-const EDGE_PAD = 0.1;
+/** 2026-12-03 사용자: 도로 테두리 없앰 → edge 층을 도로와 같은 폭·같은 색으로 */
+const EDGE_PAD = 0;
 const HALF = ROAD_WIDTH / 2;
 
 /**
@@ -15,9 +16,9 @@ export class RoadBatch {
   constructor(parent, { ribbonCap = 256, jointCap = 320 } = {}) {
     this.parent = parent;
     this.fillMat = mapMat(tokens.road);
-    this.edgeMat = mapMat(tokens.roadEdge);
+    this.edgeMat = mapMat(tokens.road);
     this.jointMat = mapMat(tokens.road);
-    this.jointEdgeMat = mapMat(tokens.roadEdge);
+    this.jointEdgeMat = mapMat(tokens.road);
 
     this.fillGeo = new THREE.BoxGeometry(1, 0.034, ROAD_WIDTH);
     this.edgeGeo = new THREE.BoxGeometry(1, 0.028, ROAD_WIDTH + EDGE_PAD);

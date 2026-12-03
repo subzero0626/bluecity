@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { setupSoftShadows } from "./shadows.js";
 import { CarSystem } from "./cars.js";
 import { StrokeHistory } from "./history.js";
 import { mapMat } from "./materials.js";
@@ -64,6 +65,8 @@ const ambient = new THREE.AmbientLight(0xffffff, 1.0);
 const sun = new THREE.DirectionalLight(0xffffff, 0.22);
 sun.position.set(8, 16, 6);
 scene.add(ambient, sun);
+// 2026-12-03: 부드러운 그림자 (shadows.js)
+const updateShadows = setupSoftShadows(renderer, scene, sun);
 
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(200, 200),
@@ -1090,6 +1093,7 @@ function frame(now) {
   roads.update(dt);
   grid.update(dt);
   cars.update(dt, roads);
+  updateShadows(lookAt.x, lookAt.z, camera.right, camera.top);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

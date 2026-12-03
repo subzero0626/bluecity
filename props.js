@@ -6,6 +6,7 @@ import {
   houseClearRadius,
 } from "./shapes.js";
 import { motionMs, placeScale } from "./motion.js";
+import { fitDriveway } from "./buildings.js";
 import {
   CELL_L,
   HOUSE_FOOTPRINT,
@@ -210,7 +211,7 @@ export class PropPlacer {
       ROAD_WIDTH * 0.5 +
       roadClearFor(kind) +
       halfDepth +
-      HOUSE_FOOTPRINT * (deep ? 0.45 + Math.random() * 0.6 : 0.02 + Math.random() * 0.25);
+      HOUSE_FOOTPRINT * (deep ? 0.2 + Math.random() * 0.3 : Math.random() * 0.05);
     return {
       x: seg.start.x + (seg.end.x - seg.start.x) * along + nx * side * offset,
       z: seg.start.z + (seg.end.z - seg.start.z) * along + nz * side * offset,
@@ -283,6 +284,7 @@ export class PropPlacer {
     obj.rotation.y = finalYaw;
     this.group.add(obj);
     this.occupied.push({ x, z, r, kind });
+    if (kind === "house") fitDriveway(obj, this.getSegments());
     this._placeIn(obj, kind);
     return obj;
   }

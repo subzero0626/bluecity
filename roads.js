@@ -610,8 +610,8 @@ function rebuildRectRibbon(group, length, preview, opacityMul = 1) {
   const edgeOp = preview ? 0.45 * opacityMul : 1;
   const fillOp = preview ? 0.32 * opacityMul : 1;
   const edge = new THREE.Mesh(
-    new THREE.BoxGeometry(len, 0.028, ROAD_WIDTH + EDGE_PAD),
-    mapMat(preview ? tokens.accent : tokens.roadEdge, {
+    new THREE.BoxGeometry(len, 0.028, ROAD_WIDTH + (preview ? EDGE_PAD : 0)),
+    mapMat(preview ? tokens.accent : tokens.road, {
       transparent: preview || opacityMul < 1,
       opacity: edgeOp,
     })
