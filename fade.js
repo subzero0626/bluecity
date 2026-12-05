@@ -7,11 +7,13 @@ export function setOpacity(roots, opacity) {
     if (!root) continue;
     root.traverse((o) => {
       if (!o.isMesh || !o.material) return;
+      // 원래 반투명한 것(차 밑 그림자 등): 제 진하기에 곱해서 흐려지고, 깊이는 쓰지 않는다.
+      const base = o.userData.baseOpacity;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of mats) {
         m.transparent = true;
-        m.opacity = opacity;
-        m.depthWrite = opacity >= 0.99;
+        m.opacity = opacity * (base ?? 1);
+        m.depthWrite = base == null && opacity >= 0.99;
         m.needsUpdate = true;
       }
     });

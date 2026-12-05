@@ -29,6 +29,8 @@ export function createPanController({
   spaceHeld,
   /** R1 A6: true while a road stroke is being drawn → no clamp, no coast. */
   isSuspended,
+  /** 있으면 상자(getBounds) 대신 이 함수로 경계 안 점을 구한다: (x, z) → { x, z } */
+  clampPoint,
 }) {
   let panning = false;
   let last = null;
@@ -44,13 +46,23 @@ export function createPanController({
     return e.button === 0 && typeof spaceHeld === "function" && spaceHeld();
   }
 
+  /** 경계 안의 가장 가까운 점 (경계를 모르면 null) */
+  function target(p) {
+    if (typeof clampPoint === "function") return clampPoint(p.x, p.z);
+    const b = getBounds ? getBounds() : null;
+    if (!b) return null;
+    return {
+      x: Math.min(b.maxX, Math.max(b.minX, p.x)),
+      z: Math.min(b.maxZ, Math.max(b.minZ, p.z)),
+    };
+  }
+
   function clampLookAt() {
-    if (!getBounds || !getLookAt || !setLookAt) return false;
-    const b = getBounds();
-    if (!b) return false;
+    if (!getLookAt || !setLookAt) return false;
     const p = getLookAt();
-    const x = Math.min(b.maxX, Math.max(b.minX, p.x));
-    const z = Math.min(b.maxZ, Math.max(b.minZ, p.z));
+    const t = target(p);
+    if (!t) return false;
+    const { x, z } = t;
     if (x === p.x && z === p.z) return false;
     setLookAt(x, z);
     if (x !== p.x) vx = 0;
@@ -60,12 +72,11 @@ export function createPanController({
 
   /** Idle clamp: damp toward the bounds instead of snapping. */
   function softClampLookAt(dt) {
-    if (!getBounds || !getLookAt || !setLookAt) return;
-    const b = getBounds();
-    if (!b) return;
+    if (!getLookAt || !setLookAt) return;
     const p = getLookAt();
-    const x = Math.min(b.maxX, Math.max(b.minX, p.x));
-    const z = Math.min(b.maxZ, Math.max(b.minZ, p.z));
+    const t = target(p);
+    if (!t) return;
+    const { x, z } = t;
     if (Math.abs(x - p.x) < 1e-4 && Math.abs(z - p.z) < 1e-4) {
       if (x !== p.x || z !== p.z) setLookAt(x, z);
       return;
@@ -79,6 +90,14 @@ export function createPanController({
   function onPointerDown(e) {
     if (!isPanButton(e.button) && !isSpacePan(e)) return false;
     e.preventDefault();
+    return begin(e);
+  }
+
+  /**
+   * Start a pan from any pointer event (also chorded presses, which fire
+   * pointermove instead of pointerdown — e.g. right pressed while left held).
+   */
+  function begin(e) {
     const p = worldFromEvent(e);
     if (!p) return false;
     panning = true;
@@ -156,6 +175,7 @@ export function createPanController({
 
   return {
     onPointerDown,
+    begin,
     onPointerMove,
     onPointerUp,
     cancel,

@@ -16,8 +16,7 @@ export const RD = {
   parallelRejectDeg: 8,
   ...(T.roadDraw || {}),
 };
-// R1 tokens may still say 3 cells; the rule is 6 cells.
-RD.maxCells = Math.max(6, RD.maxCells || 6);
+// 한 획 한도는 balance.js strokeMax(3칸) — main.js가 stockCells로 넘긴다.
 export const MAX_CELLS = RD.maxCells;
 
 const DEG = Math.PI / 180;

@@ -29,11 +29,17 @@ export class CarSystem {
     this._spawnAcc = 0;
   }
 
+  /** 도로 수에 비례한 차 상한 (도로 0.4개당 1대 + 1, 최대 carMax). */
+  _softCap(network) {
+    const per = budget.carPerRoad ?? 1;
+    return Math.min(budget.carMax, Math.ceil(network.segments.length * per) + 1);
+  }
+
   /** @returns {object[]} cars created for this stroke (for history). */
   onRoadAdded(segment, network) {
     const made = [];
-    if (this.cars.length >= budget.carMax) return made;
-    if (network.segments.length === 1 || Math.random() < 0.5) {
+    if (this.cars.length >= this._softCap(network)) return made;
+    if (network.segments.length === 1 || Math.random() < 0.3) {
       const car = this.spawn(segment);
       if (car) made.push(car);
     }
@@ -126,7 +132,7 @@ export class CarSystem {
     if (network.segments.length === 0) return;
 
     this._spawnAcc += dt;
-    const softCap = Math.min(budget.carMax, network.segments.length + 1);
+    const softCap = this._softCap(network);
     if (this._spawnAcc > 3.5 && this.cars.length < softCap) {
       this._spawnAcc = 0;
       const seg = network.segments[(Math.random() * network.segments.length) | 0];

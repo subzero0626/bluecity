@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { BUILDING_TIERS, fitDriveway, makeBuilding } from "./buildings.js";
+import { BUILDING_TIERS, PASTELS, fitDriveway, makeBuilding } from "./buildings.js";
 import { CarSystem } from "./cars.js";
 import { mapMat } from "./materials.js";
 import { RoadNetwork } from "./roads.js";
@@ -90,6 +90,8 @@ function populate(seed) {
   const n = BUILDING_TIERS[1].length;
   const placed = [];
   let last = -1;
+  let lastColor = -1;
+  const colorRnd = seeded(seed * 31 + 1); // 색은 따로 뽑아, 파랑↔파스텔 전환 때 배치가 그대로
   for (const s of segs) {
     const dx = s.end.x - s.start.x;
     const dz = s.end.z - s.start.z;
@@ -103,7 +105,14 @@ function populate(seed) {
         if (rnd() < 0.28) continue; // 빈 터를 섞어 숨 쉴 틈
         let v = Math.floor(rnd() * n);
         if (v === last) v = (v + 1 + Math.floor(rnd() * (n - 1))) % n;
-        const obj = makeBuilding(1, v);
+        let color;
+        if (pastel) {
+          let c = Math.floor(colorRnd() * PASTELS.length);
+          if (c === lastColor) c = (c + 1) % PASTELS.length; // 이웃끼리 같은 색 피하기
+          lastColor = c;
+          color = PASTELS[c];
+        }
+        const obj = makeBuilding(1, v, color);
         const halfD = obj.userData.halfD;
         const off = ROAD_WIDTH / 2 + C * (0.02 + rnd() * 0.04) + halfD; // 길에서 물러난 정도도 조금씩 다르게
         const tt = t + (rnd() - 0.5) * C * 0.24; // 길 방향으로도 살짝 어긋나게
@@ -132,8 +141,20 @@ function populate(seed) {
   }
 }
 let seed = 7;
+let pastel = new URLSearchParams(location.search).has("pastel");
 populate(seed);
 document.getElementById("again").onclick = () => populate(++seed);
+const colorBtn = document.getElementById("color");
+const syncColorBtn = () => {
+  colorBtn.textContent = pastel ? "색: 파스텔" : "색: 파랑";
+  colorBtn.classList.toggle("on", pastel);
+};
+syncColorBtn();
+colorBtn.onclick = () => {
+  pastel = !pastel;
+  syncColorBtn();
+  populate(seed);
+};
 
 /* ── 카메라 ── */
 function resize() {
@@ -176,11 +197,22 @@ window.townView = (z) => {
 resize();
 
 let last = performance.now();
+let carsPaused = false;
+/** 테스트용: 차를 멈추고 n번째 차 근처로 화면을 옮긴다. */
+window.townCar = (n = 0, z = 0.03) => {
+  carsPaused = true;
+  const c = cars.cars[n % cars.cars.length];
+  if (!c) return null;
+  center.set(c.mesh.position.x, 0, c.mesh.position.z);
+  zoom = z;
+  resize();
+  return cars.cars.length;
+};
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   roads.update(dt);
-  cars.update(dt, roads);
+  if (!carsPaused) cars.update(dt, roads);
   updateShadows(center.x, center.z, camera.right, camera.top);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

@@ -16,6 +16,9 @@ const PREVIEW_Y = ROAD_Y + 0.05;
 const MARK_Y = ROAD_Y + 0.09;
 const ACCENT = tokens.accent;
 const DENY = tokens.deny ?? 0xe5484d;
+/** 도로 미리보기 진하기 (2026-12-03 사용자: 너무 진함 → 연하게. 이전 0.9 / 0.5) */
+const PV_EDGE_OP = 0.42;
+const PV_FILL_OP = 0.22;
 const SNAP_DOT = tokens.snapDot ?? ACCENT;
 const TICK_R = T.roadDraw?.tickRadius ?? T.CELL_L * 0.06;
 const OVER_FLASH_MS = T.roadDraw?.overFlashMs ?? 600;
@@ -36,10 +39,10 @@ export class RoadNetwork {
     this.preview = new THREE.Group();
     this.preview.visible = false;
     this.group.add(this.preview);
-    this._pvEdgeMat = previewMat(ACCENT, 0.9, 1);
-    this._pvFillMat = previewMat(ACCENT, 0.5, 2);
-    this._pvEndEdgeMat = previewMat(ACCENT, 0.9, 1);
-    this._pvEndFillMat = previewMat(ACCENT, 0.5, 2);
+    this._pvEdgeMat = previewMat(ACCENT, PV_EDGE_OP, 1);
+    this._pvFillMat = previewMat(ACCENT, PV_FILL_OP, 2);
+    this._pvEndEdgeMat = previewMat(ACCENT, PV_EDGE_OP, 1);
+    this._pvEndFillMat = previewMat(ACCENT, PV_FILL_OP, 2);
     this._previewRibbon = new THREE.Group();
     const unitEdge = new THREE.Mesh(
       new THREE.BoxGeometry(1, 0.01, ROAD_WIDTH + EDGE_PAD * 2),
@@ -398,18 +401,16 @@ export class RoadNetwork {
     const status = this._previewStatus;
     const mul = this._denyMul;
     const bodyColor = status === "overlap" || status === "offGrid" ? DENY : ACCENT;
-    const endColor =
-      status === "overlap" || status === "offGrid" || status === "overLimit"
-        ? DENY
-        : ACCENT;
+    // 3칸 한도에 닿아도 끝은 회색으로 바꾸지 않는다 (2026-12-03 사용자)
+    const endColor = status === "overlap" || status === "offGrid" ? DENY : ACCENT;
     this._pvEdgeMat.color.setHex(bodyColor);
     this._pvFillMat.color.setHex(bodyColor);
     this._pvEndEdgeMat.color.setHex(endColor);
     this._pvEndFillMat.color.setHex(endColor);
-    this._pvEdgeMat.opacity = 0.9 * mul;
-    this._pvFillMat.opacity = 0.5 * mul;
-    this._pvEndEdgeMat.opacity = 0.9 * mul;
-    this._pvEndFillMat.opacity = 0.5 * mul;
+    this._pvEdgeMat.opacity = PV_EDGE_OP * mul;
+    this._pvFillMat.opacity = PV_FILL_OP * mul;
+    this._pvEndEdgeMat.opacity = PV_EDGE_OP * mul;
+    this._pvEndFillMat.opacity = PV_FILL_OP * mul;
 
     const nx = -Math.sin(-s.angle) * this._denyNudge;
     const nz = Math.cos(-s.angle) * this._denyNudge;
@@ -421,6 +422,9 @@ export class RoadNetwork {
   }
 
   triggerSnapDeny() {
+    // 2026-12-03 사용자: 흔들림·깜빡임 없앰 — 불가는 색(흐린 회청)으로만 보여 준다.
+    return;
+    // eslint-disable-next-line no-unreachable
     const now = performance.now();
     if (now - this._lastSnapDenyAt < motion.snapDenyMs) return;
     this._lastSnapDenyAt = now;

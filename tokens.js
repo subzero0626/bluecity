@@ -49,7 +49,8 @@ export const tokens = {
   water: 0x9dbde6,
   park: 0xc6d8f0,
   /** 경고: 유일한 비파랑 색, 불가 표시 전용 */
-  deny: 0xf0243f,
+  /** 2026-12-03 사용자: 빨간색 전부 없앰 → 불가 표시는 흐린 회청색(비활성 느낌) */
+  deny: 0xb4c0d2,
 };
 
 /**
@@ -92,8 +93,8 @@ export const CELL_DIAG = CELL_L * Math.SQRT2;
 export const HOUSE_FOOTPRINT = CELL_L * 0.45;
 /** 2026-12-03 사용자: 도로를 더 얇게 (0.55 → 0.4) */
 export const ROAD_WIDTH = CELL_L * 0.4;
-export const SIZE_CAR = CELL_L * 0.12;
-export const SIZE_CAR_VS_ROAD = 0.3; // 도로가 얇아져도 차 크기 유지
+export const SIZE_CAR = CELL_L * 0.162; // 2026-12-03 사용자: 차 키우기 0.12 → 0.18 → 10% 줄여 0.162
+export const SIZE_CAR_VS_ROAD = 0.45; // 차 길이 ≤ 도로 폭 × 0.45
 /** --size-tree-height / --size-tree-crown */
 export const SIZE_TREE_HEIGHT = CELL_L * 0.4;
 export const SIZE_TREE_CROWN = CELL_L * 0.18;
@@ -314,7 +315,9 @@ export const deny = {
  * Over soft caps → stop spawning that kind (don't add postfx).
  */
 export const budget = {
-  carMax: 40,
+  carMax: 16, // 2026-12-03 사용자: 차 적게 (40 → 16)
+  /** 도로 1개당 차 수 (이전 1.0 → 0.4) */
+  carPerRoad: 0.4,
   houseSoft: 200,
   treeSoft: 120,
   shadowLayers: 1,

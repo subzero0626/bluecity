@@ -35,7 +35,7 @@ const HOUSE_B = R; // 단면을 뽑을 때 양 끝 둥글기
  * 꼭짓점마다 둥글기(r)를 준 다각형. r = 0이면 각진 꼭짓점.
  * pts: [[x, y], ...] (반시계 방향)
  */
-function roundPoly(pts, radii) {
+export function roundPoly(pts, radii) {
   const n = pts.length;
   const V = pts.map(([x, y]) => new THREE.Vector2(x, y));
   const tin = [];
@@ -399,7 +399,22 @@ export const BUILDING_TIERS = { 1: TIER1, 2: TIER2, 3: TIER3 };
  * @param {1|2|3} tier 단계
  * @param {number|string} [variant] 번호(0부터) 또는 id. 없으면 무작위.
  */
-export function makeBuilding(tier = 1, variant) {
+/**
+ * 파스텔 시험 팔레트 (2026-12-03 친구 제안: 다채로운 색 시험). 단색 규칙과는 별개의 실험.
+ * 너무 튀지 않게 채도는 낮추고 밝기는 높게 맞춘 8색.
+ */
+export const PASTELS = [
+  0xf4a7b9, // 분홍
+  0xf7c59f, // 살구
+  0xf6e19c, // 레몬
+  0xb5e2a8, // 연두
+  0x9fd8cf, // 민트
+  0xa9c8f2, // 하늘
+  0xc3b3ec, // 라벤더
+  0xe9b8de, // 연보라
+];
+
+export function makeBuilding(tier = 1, variant, color = BLUE) {
   const list = BUILDING_TIERS[tier] || TIER1;
   let def =
     typeof variant === "string"
@@ -410,11 +425,11 @@ export function makeBuilding(tier = 1, variant) {
   if (!def) def = list[Math.floor(Math.random() * list.length)];
   const kit = new Kit();
   def.build(kit);
-  const group = kit.build(BLUE);
+  const group = kit.build(color);
   group.userData.kind = "house";
   group.userData.tier = tier;
   group.userData.houseVariant = def.id;
-  group.userData.buildingColor = BLUE;
+  group.userData.buildingColor = color;
   return orderBuilding(group);
 }
 

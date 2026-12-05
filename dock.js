@@ -9,6 +9,9 @@
 
 const ICONS = {
   road: "",
+  // 수정(지우개)
+  edit:
+    '<path d="M14.5 5.5l4 4-8.5 8.5H6v-4z"/><path d="M12 8l4 4"/><path d="M10 18h9"/>',
   items:
     '<path d="M5 8h14v11H5z"/><path d="M5 8l2-3h10l2 3"/><path d="M9 12h6"/>',
   shop:
@@ -27,6 +30,7 @@ const ICONS = {
 
 /** 앞쪽 4개가 기본. 순서 = 궤도 위 순서. */
 const ITEMS = [
+  { id: "edit", label: "수정" },
   { id: "items", label: "아이템" },
   { id: "shop", label: "상점" },
   { id: "tech", label: "테크트리" },
@@ -38,7 +42,7 @@ const ITEMS = [
 ];
 
 // 큰 원 중심이 화면 아래 가장자리에 있어서 궤도의 아래 반쪽은 화면 밖 = 자연스럽게 숨겨짐.
-const STEP = 360 / ITEMS.length; // 8개 → 45°, 한 바퀴에 딱 맞게
+const STEP = 360 / ITEMS.length; // 9개 → 40°, 한 바퀴에 딱 맞게
 const FIRST = -1.5 * STEP; // 앞쪽 4칸: -60° -20° 20° 60°
 const VISIBLE = 72; // 이 각도까지는 선명
 const FADE_TO = 100; // 화면 가장자리 아래로 들어가며 사라짐
@@ -268,6 +272,11 @@ function init() {
     }
     const i = els.indexOf(el);
     if (i < 0) return;
+    if (ITEMS[i].id === "edit") {
+      // 수정 모드 켜기/끄기 (화면 쪽은 main.js 가 처리하고 bc:edit-state 로 알려 줌)
+      window.dispatchEvent(new CustomEvent("bc:edit-toggle"));
+      return;
+    }
     selected = selected === i ? -1 : i;
     // 누른 원은 제자리에서 선택 표시만 (가운데로 돌리지 않음)
   }
@@ -332,6 +341,13 @@ function init() {
     core.setAttribute("aria-label", `도로 ${roadState.count}칸, 최대 ${roadState.cap}칸`);
   });
   window.addEventListener("bc:toast", (e) => showToast(e.detail?.text || ""));
+  const editEl = els[ITEMS.findIndex((it) => it.id === "edit")];
+  window.addEventListener("bc:edit-state", (e) => {
+    const on = !!e.detail?.on;
+    editEl?.classList.toggle("is-active", on);
+    editEl?.setAttribute("aria-pressed", on ? "true" : "false");
+    if (on) showToast("드래그해서 지울 도로를 고르세요 · Esc로 끝내기");
+  });
 
   window.addEventListener("resize", layout);
   layout();
