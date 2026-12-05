@@ -13,14 +13,22 @@
  *   돌아오면 한 번에 받고 안내를 띄운다.
  * - 상태는 localStorage 에 저장 (도로 칸, 충전 진행, 마지막 접속 시각).
  *
+ * 도면 (2026-12-05, ECONOMY.md 1장):
+ * - 충전은 도로 칸으로만 들어와 상한에서 멈춘다. 초과분은 버려진다(그래야 상한이 실제로 작동한다).
+ * - 도면은 플레이어가 수동으로 변환해서만 생기고 보유 한도가 없다.
+ * - 역변환(도면 → 도로)은 없다 — 있으면 도면이 무한 저장고가 되어 도로 상한이 무효화된다.
+ * - 꽉 찼을 때는 반드시 알려 준다(모르고 손실만 보는 일이 없어야 한다).
+ *
  * UI 와는 이벤트로만 이야기한다:
- *   window "bc:roads"  { count, charge(0..1), full, secToNext }
- *   window "bc:toast"  { text }
+ *   window "bc:roads"   { count, charge(0..1), full, secToNext, cap, blueprints, perCell }
+ *   window "bc:convert" { cells }  ← 받는다 (도크의 변환 슬라이더)
+ *   window "bc:toast"   { text }
  */
 import { BALANCE } from "./balance.js";
 
 const KEY = "bluecity-economy-v1";
 const B = BALANCE.road;
+const BP = BALANCE.blueprint;
 
 // 처음부터 다시: 주소 뒤에 ?reset 을 붙여 열면 저장된 도시·도로 칸을 지운다.
 // (창을 닫을 때 다시 저장되므로 localStorage.clear() 만으로는 초기화되지 않음)
@@ -44,6 +52,10 @@ export class RoadEconomy {
     this.count = Math.min(B.onlineCap, saved ? saved.count : B.startCells);
     /** 다음 1칸까지 진행(0..1) */
     this.charge = saved ? saved.charge : 0;
+    /** 도면 — 보유 한도 없음 */
+    this.blueprints = saved ? saved.blueprints : BP.start;
+    /** 꽉 찼다는 안내는 한 번만 (처음 들어올 때 이미 꽉 찼으면 띄우지 않는다) */
+    this._fullNoticed = this.count >= B.onlineCap;
     /** 서버 시각을 받기 전엔 마지막 접속 시각을 덮어쓰지 않는다(틀린 시계로 저장 방지) */
     this._lastSeen = saved ? saved.lastSeen : null;
     this._clockReady = false;
@@ -71,6 +83,8 @@ export class RoadEconomy {
       }
     });
     window.addEventListener("pagehide", () => this.save());
+    // 도크의 변환 슬라이더가 확정하면 들어온다
+    window.addEventListener("bc:convert", (e) => this.convert(e.detail?.cells));
     this.emit();
   }
 
@@ -122,6 +136,23 @@ export class RoadEconomy {
     this.emit({ gained: n });
   }
 
+  /**
+   * 수동 변환: 도로 칸 → 도면. 손실 없음(1:1). 역변환은 없다.
+   * @returns {number} 실제로 바꾼 도로 칸
+   */
+  convert(cells) {
+    const n = Math.max(0, Math.min(this.count, Math.floor(cells) || 0));
+    if (n <= 0) return 0;
+    const got = n * BP.perCell;
+    this.count -= n;
+    this.blueprints += got;
+    this._fullNoticed = false; // 자리가 났으니 다시 꽉 차면 또 알려 준다
+    this.save();
+    this.emit({ converted: n, gained: 0 });
+    toast(`도로 ${n}칸을 도면 ${got}장으로 바꿨어요`);
+    return n;
+  }
+
   _grantIdle(sec) {
     if (!(sec > 0)) return;
     const cells = (sec * B.idleEfficiency) / B.secPerCell;
@@ -146,6 +177,7 @@ export class RoadEconomy {
         JSON.stringify({
           count: this.count,
           charge: this.charge,
+          blueprints: this.blueprints,
           lastSeen: this._clockReady || this._lastSeen == null ? trustedNow() : this._lastSeen,
         })
       );
@@ -155,6 +187,15 @@ export class RoadEconomy {
   }
 
   emit(extra = {}) {
+    // 꽉 찼다는 안내는 한 번만. 쓰거나 바꿔서 자리가 나면 다시 켠다.
+    if (this.full) {
+      if (!this._fullNoticed) {
+        this._fullNoticed = true;
+        toast("도로 칸이 꽉 찼어요 · 큰 원을 눌러 도면으로 바꿀 수 있어요");
+      }
+    } else {
+      this._fullNoticed = false;
+    }
     window.dispatchEvent(
       new CustomEvent("bc:roads", {
         detail: {
@@ -163,6 +204,8 @@ export class RoadEconomy {
           full: this.full,
           secToNext: this.secToNext,
           cap: B.onlineCap,
+          blueprints: this.blueprints,
+          perCell: BP.perCell,
           ...extra,
         },
       })
@@ -208,6 +251,7 @@ function load() {
     return {
       count: Math.max(0, v.count | 0),
       charge: Math.min(0.999, Math.max(0, +v.charge || 0)),
+      blueprints: Math.max(0, v.blueprints | 0), // 없던 저장본이면 0
       lastSeen: v.lastSeen,
     };
   } catch {

@@ -8,7 +8,6 @@
  */
 
 const ICONS = {
-  road: "",
   // 수정(지우개)
   edit:
     '<path d="M14.5 5.5l4 4-8.5 8.5H6v-4z"/><path d="M12 8l4 4"/><path d="M10 18h9"/>',
@@ -58,6 +57,18 @@ if (dock && orbit && core) init();
 
 function init() {
   const fill = core.querySelector(".arc-fill");
+  const convArc = core.querySelector(".arc-conv");
+  const kindEl = document.getElementById("core-kind"); // 큰 원 밖에 있다
+
+  /** 큰 원 표시 모드: "road" | "bp". 새로고침하면 도로로 돌아온다. */
+  let mode = "road";
+  /** 돌려서 고른 칸 수 (null = 변환 중 아님). 비가역이므로 묻고 나서 바꾼다. */
+  let convPending = null;
+  /** 궤도가 2개씩 옆으로 벌어져 "변환하시겠습니까?"를 묻는 중 */
+  let askOn = false;
+  /** 벌어진 정도(°) — 부드럽게 따라간다 */
+  let spread = 0;
+  let spreadTarget = 0;
 
   const els = ITEMS.map((it) => {
     const b = document.createElement("button");
@@ -81,6 +92,11 @@ function init() {
     return b;
   });
 
+  /** 변환 확인 패널 (직사각형) — index.html 에 있다 */
+  const askPanel = document.getElementById("ask");
+  const askNo = document.getElementById("ask-no");
+  const askYes = document.getElementById("ask-yes");
+
   let offset = 0; // 현재 회전(°)
   let target = 0;
   let dragging = null;
@@ -95,10 +111,14 @@ function init() {
     return a;
   }
 
+  const SPREAD_MAX = 34; // 2개씩 옆으로 벌어지는 각도
+
   function layout() {
     const r = orbit.clientWidth / 2;
     els.forEach((el, i) => {
-      const a = wrap(FIRST + i * STEP + offset);
+      let a = wrap(FIRST + i * STEP + offset);
+      // 묻는 중에는 왼쪽 2개는 더 왼쪽, 오른쪽 2개는 더 오른쪽으로 비켜 준다
+      if (spread > 0.01) a = wrap(a + (a < 0 ? -spread : spread));
       const ad = Math.abs(a);
       const rad = (a * Math.PI) / 180;
       const x = Math.sin(rad) * r;
@@ -127,7 +147,7 @@ function init() {
   function tick(now) {
     const dt = Math.min(0.05, (now - prevT) / 1000);
     prevT = now;
-    if (!dragging && !returning && now - lastInteract > RETURN_MS) {
+    if (!dragging && !askOn && !returning && now - lastInteract > RETURN_MS) {
       // 30초 동안 안 건드리면 기본 4개로 천천히 복귀 (선택도 해제)
       const home = Math.round(offset / span) * span;
       if (Math.abs(home - offset) > 0.01 || selected >= 0) {
@@ -168,6 +188,12 @@ function init() {
       returning = false;
       ret = null;
     }
+    // 벌어짐은 지수 감쇠로 부드럽게 (튕김 없음 — MOTION.md)
+    if (Math.abs(spreadTarget - spread) > 0.01) {
+      spread += (spreadTarget - spread) * (1 - Math.exp(-dt * 11));
+    } else {
+      spread = spreadTarget;
+    }
     layout();
     requestAnimationFrame(tick);
   }
@@ -190,7 +216,19 @@ function init() {
   dock.addEventListener("pointermove", (e) => {
     if (!dragging || e.pointerId !== dragging.id) return;
     dragging.px = Math.max(dragging.px, Math.hypot(e.clientX - dragging.x0, e.clientY - dragging.y0));
-    if (dragging.el === core) return; // 큰 원은 누르기만 (회전은 작은 원에서)
+    if (askOn) return; // 묻는 동안에는 궤도를 돌리지 않는다
+    if (dragging.el === core) {
+      // 도면 모드에서 게이지 부분을 돌리면 0 부터 올라간다 (반 바퀴에 전량)
+      if (mode === "bp" && roadState && roadState.count > 0 && dragging.px > 6) {
+        const da = wrap(angleAt(e) - dragging.a0);
+        const next = Math.max(0, Math.min(roadState.count, Math.round((da / 160) * roadState.count)));
+        if (next !== convPending) {
+          convPending = next;
+          renderCore();
+        }
+      }
+      return; // 궤도 회전은 작은 원에서만
+    }
     const da = wrap(angleAt(e) - dragging.a0);
     dragging.moved = Math.max(dragging.moved, Math.abs(da));
     if (dragging.moved > 4 && dragging.px > 6) {
@@ -209,7 +247,40 @@ function init() {
     lastInteract = performance.now();
     returning = false;
     ret = null;
+    // 게이지를 돌린 뒤 손을 떼면 궤도가 2개씩 벌어지며 물어본다
+    if (el === core && convPending != null && !wasClick) {
+      if (convPending > 0) setAsk(true);
+      else {
+        convPending = null;
+        renderCore();
+      }
+      return;
+    }
     if (wasClick && el) activate(el);
+  }
+
+  /** 궤도를 벌리고 "변환하시겠습니까?" 를 띄운다 (끄면 되돌린다) */
+  let askHideTimer = 0;
+  function setAsk(on) {
+    askOn = on;
+    spreadTarget = on ? SPREAD_MAX : 0;
+    if (askPanel) {
+      clearTimeout(askHideTimer);
+      if (on) {
+        askPanel.hidden = false;
+        void askPanel.offsetWidth; // 들어오는 전환이 걸리도록
+        askPanel.classList.add("is-in");
+      } else {
+        askPanel.classList.remove("is-in");
+        askHideTimer = setTimeout(() => {
+          if (!askPanel.classList.contains("is-in")) askPanel.hidden = true;
+        }, 200);
+      }
+    }
+    if (!on) convPending = null;
+    dock.classList.toggle("is-asking", on);
+    lastInteract = performance.now();
+    renderCore();
   }
   dock.addEventListener("pointerup", endDrag);
   dock.addEventListener("pointercancel", endDrag);
@@ -261,11 +332,25 @@ function init() {
   function activate(el) {
     lastInteract = performance.now();
     if (el === core) {
+      if (askOn) return; // 물어보는 중에는 "아니요 / 네" 로만 답한다
+      if (convPending != null) {
+        // 아주 조금만 돌리고 뗀 경우(탭으로 처리되는 구간) — 취소로 본다
+        convPending = null;
+        renderCore();
+        return;
+      }
+      // 도로 ↔ 도면 토글
+      mode = mode === "road" ? "bp" : "road";
+      renderCore();
       if (roadState) {
         showToast(
-          roadState.full
-            ? `도로 ${roadState.count}칸 · 충전이 가득 찼어요`
-            : `도로 ${roadState.count}칸 · 다음 1칸까지 ${fmt(roadState.secToNext)}`
+          mode === "bp"
+            ? roadState.count > 0
+              ? `도면 ${roadState.blueprints || 0}장 · 끌어서 도로를 바꿔요`
+              : `도면 ${roadState.blueprints || 0}장`
+            : roadState.full
+              ? `도로 ${roadState.count}칸 · 충전이 가득 찼어요`
+              : `도로 ${roadState.count}칸 · 다음 1칸까지 ${fmt(roadState.secToNext)}`
         );
       }
       return;
@@ -298,7 +383,10 @@ function init() {
     el.addEventListener("pointerenter", () => {
       // 이름 라벨은 띄우지 않음 (사용자 요청)
     });
-    el.addEventListener("pointerleave", () => labelEl && labelEl.classList.remove("is-in"));
+    el.addEventListener("pointerleave", () => {
+      // 묻는 중에는 같은 라벨에 질문이 떠 있으므로 지우지 않는다
+      if (!askOn && labelEl) labelEl.classList.remove("is-in");
+    });
   });
 
   let toastTimer = 0;
@@ -318,28 +406,105 @@ function init() {
     }, 1400);
   }
 
-  // R4: 큰 원 = 도로. 크게 현재 칸, 작게 회색으로 최대 칸, 반원 게이지 = 다음 1칸 충전
+  /* ── 큰 원 (ECONOMY.md 1.2) ──
+   * 도로 모드: 크게 현재 칸 + 작게 최대 칸.
+   * 도면 모드: 크게 보유 장수, 분모 없음.
+   * 반원 게이지는 모드와 무관하게 "다음 1칸 충전" — 충전이 하나의 흐름이므로.
+   * 숫자 왼쪽 위 아이콘으로 어느 쪽인지 구분한다. */
   const coreNum = core.querySelector(".core-num");
   const coreMax = core.querySelector(".core-max");
   let roadState = null;
+
+  function setNum(v, bump) {
+    if (!coreNum) return;
+    const next = String(v);
+    if (coreNum.textContent === next) return;
+    coreNum.textContent = next;
+    if (bump) {
+      coreNum.classList.remove("is-bump");
+      void coreNum.offsetWidth;
+      coreNum.classList.add("is-bump");
+    }
+  }
+
+  function renderCore(extra) {
+    if (kindEl) {
+      // 그림은 사용자가 준 일러스트(icon-road.png / icon-blueprint.png)
+      kindEl.classList.toggle("is-road", mode !== "bp");
+      kindEl.classList.toggle("is-bp", mode === "bp");
+    }
+    core.classList.toggle("mode-bp", mode === "bp");
+    core.classList.toggle("is-converting", convPending != null);
+    if (!roadState) return;
+    const bp = roadState.blueprints || 0;
+
+    if (convPending != null) {
+      // 돌리는 중·묻는 중: "고른 칸 / 가지고 있는 도로"
+      setNum(convPending, false);
+      if (coreMax) {
+        coreMax.hidden = false;
+        coreMax.textContent = "/ " + roadState.count;
+      }
+      if (convArc) {
+        const frac = roadState.count > 0 ? convPending / roadState.count : 0;
+        convArc.style.strokeDasharray = `${(frac * 100).toFixed(1)} 100`;
+      }
+      core.setAttribute("aria-label", `도로 ${convPending}칸을 도면으로 바꾸기`);
+    } else {
+      if (convArc) convArc.style.strokeDasharray = "0 100";
+      const bumped = !!(extra && (extra.gained || extra.spent || extra.converted));
+      setNum(mode === "bp" ? bp : roadState.count, bumped);
+      if (coreMax) {
+        coreMax.hidden = mode === "bp"; // 도면은 보유 한도가 없다
+        coreMax.textContent = "/ " + roadState.cap;
+      }
+      core.setAttribute(
+        "aria-label",
+        mode === "bp" ? `도면 ${bp}장` : `도로 ${roadState.count}칸, 최대 ${roadState.cap}칸`
+      );
+    }
+    // 충전 게이지는 도로 모드에서만. 도면 모드에서는 차는 게 보이면 안 된다.
+    if (fill) {
+      fill.style.strokeDasharray = mode === "road" ? `${(roadState.charge * 100).toFixed(1)} 100` : "0 100";
+    }
+    core.classList.toggle("is-full", mode === "road" && !!roadState.full);
+  }
+
+  askYes?.addEventListener("click", () => {
+    const n = convPending;
+    setAsk(false);
+    if (n > 0) window.dispatchEvent(new CustomEvent("bc:convert", { detail: { cells: n } }));
+  });
+  askNo?.addEventListener("click", () => setAsk(false));
+
   window.addEventListener("bc:roads", (e) => {
     roadState = e.detail;
-    if (coreNum) {
-      const next = String(roadState.count);
-      if (coreNum.textContent !== next) {
-        coreNum.textContent = next;
-        if (roadState.gained || roadState.spent) {
-          coreNum.classList.remove("is-bump");
-          void coreNum.offsetWidth;
-          coreNum.classList.add("is-bump");
-        }
-      }
+    // 변환이 끝났거나 칸 수가 줄어 대기값이 넘치면 대기를 접는다
+    if (convPending != null) {
+      if (e.detail.converted) {
+        convPending = null;
+        if (askOn) setAsk(false);
+      } else convPending = Math.min(convPending, roadState.count);
     }
-    if (coreMax) coreMax.textContent = "/ " + roadState.cap;
-    if (fill) fill.style.strokeDasharray = `${(roadState.charge * 100).toFixed(1)} 100`;
-    core.classList.toggle("is-full", !!roadState.full);
-    core.setAttribute("aria-label", `도로 ${roadState.count}칸, 최대 ${roadState.cap}칸`);
+    renderCore(e.detail);
   });
+
+  // 변환 대기 중 Esc = 취소. esc.js 보다 먼저 등록되므로(스크립트 순서) 여기서 먼저 잡는다.
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (convPending == null && !askOn) return;
+      if (e.key !== "Escape" && e.code !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (askOn) setAsk(false);
+      else {
+        convPending = null;
+        renderCore();
+      }
+    },
+    true
+  );
   window.addEventListener("bc:toast", (e) => showToast(e.detail?.text || ""));
   const editEl = els[ITEMS.findIndex((it) => it.id === "edit")];
   window.addEventListener("bc:edit-state", (e) => {
@@ -351,5 +516,6 @@ function init() {
 
   window.addEventListener("resize", layout);
   layout();
+  renderCore();
   requestAnimationFrame(tick);
 }

@@ -11,6 +11,40 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
+    <!-- 개발용 오류 표시: 콘솔을 열지 않아도 화면에서 바로 읽을 수 있게.
+         모듈 스크립트보다 먼저 실행되어야 해서 일반 스크립트로 둔다. -->
+    <script>
+      (function () {
+        var box;
+        function show(msg) {
+          if (!box) {
+            box = document.createElement("pre");
+            box.id = "boot-error";
+            box.style.cssText =
+              "position:fixed;left:0;right:0;top:0;z-index:99999;margin:0;padding:12px 14px;" +
+              "background:#e5484d;color:#fff;font:12px/1.5 ui-monospace,Consolas,monospace;" +
+              "white-space:pre-wrap;max-height:60vh;overflow:auto";
+            (document.body || document.documentElement).appendChild(box);
+          }
+          box.textContent += msg + "
+";
+        }
+        window.addEventListener("error", function (e) {
+          if (e.target && e.target.tagName === "SCRIPT") {
+            show("[스크립트 로드 실패] " + (e.target.src || "?"));
+            return;
+          }
+          show(
+            "[오류] " + (e.message || e.error) +
+            (e.filename ? "
+  " + e.filename.replace(location.origin, "") + ":" + e.lineno + ":" + e.colno : "")
+          );
+        }, true);
+        window.addEventListener("unhandledrejection", function (e) {
+          show("[처리 안 된 거부] " + (e.reason && (e.reason.stack || e.reason.message) || e.reason));
+        });
+      })();
+    </script>
     <div id="app">
       <canvas id="game"></canvas>
       <div id="hud">
@@ -26,16 +60,29 @@
         <nav id="dock" class="dock" aria-label="메뉴">
           <div id="orbit" class="orbit"></div>
           <button id="core" class="core" type="button" aria-label="도로">
-            <!-- 반원 게이지 = 다음 도로 1칸 충전 -->
+            <!-- 반원 게이지 = 다음 도로 1칸 충전 (모드와 무관) · arc-conv = 변환 슬라이더 -->
             <svg class="core-arc" viewBox="0 0 100 50" aria-hidden="true">
               <path class="arc-track" d="M7 50 A43 43 0 0 1 93 50" pathLength="100" />
               <path class="arc-fill" d="M7 50 A43 43 0 0 1 93 50" pathLength="100" />
+              <path class="arc-conv" d="M7 50 A43 43 0 0 1 93 50" pathLength="100" />
             </svg>
             <span class="core-road">
               <span class="core-num">0</span><span class="core-max">/ 0</span>
             </span>
           </button>
+          <!-- 모드 아이콘: 게이지 밖, 궤도와 큰 원 사이 왼쪽 대각선 -->
+          <span id="core-kind" class="core-kind is-road" aria-hidden="true"></span>
+
           <span id="orbit-label" class="orbit-label" aria-live="polite"></span>
+
+          <!-- 변환 확인: 궤도가 2개씩 벌어진 자리에 뜨는 직사각형 패널 -->
+          <div id="ask" class="ask-panel" role="dialog" aria-live="polite" hidden>
+            <p class="ask-text">변환하시겠습니까?</p>
+            <div class="ask-row">
+              <button id="ask-no" class="ask-btn ask-no" type="button">아니요</button>
+              <button id="ask-yes" class="ask-btn ask-yes" type="button">네</button>
+            </div>
+          </div>
         </nav>
         <p id="ui-toast" class="ui-toast" role="status" hidden></p>
       </div>
@@ -43,8 +90,8 @@
     <script type="importmap">
       {
         "imports": {
-          "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
-          "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+          "three": "./vendor/three/three.module.js",
+          "three/addons/": "./vendor/three/addons/"
         }
       }
     </script>

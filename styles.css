@@ -30,8 +30,9 @@
   --color-accent-soft: rgba(30, 111, 255, 0.12);
   --color-ink: #14284b;
   --color-ink-soft: rgba(20, 40, 75, 0.72);
-  --color-panel: rgba(255, 255, 255, 0.92);
-  --color-panel-line: rgba(20, 40, 75, 0.12);
+  /* 2026-12-05: 흰 배경에 묻히지 않도록 약간 회색. 반투명이면 배경 흰색이 비쳐 또 사라진다. */
+  --color-panel: #f1f4f9;
+  --color-panel-line: rgba(20, 40, 75, 0.16);
   --color-shadow: rgba(20, 40, 75, 0.12);
   --color-world-shadow: #dde4ef; /* tokens.shadow */
 
@@ -222,7 +223,7 @@ body,
   width: var(--hud-hit);
   height: var(--hud-hit);
   border-radius: 50%;
-  border: 1px solid var(--color-panel-line);
+  border: none; /* 외곽선 금지 */
   background: var(--color-panel);
   color: var(--color-ink);
   cursor: var(--cursor-hud);
@@ -254,7 +255,7 @@ body,
 }
 
 .hud-corner:hover {
-  background: #ffffff;
+  background: #e8edf5; /* 2026-12-05: hover 가 흰색이면 배경에 사라진다 */
   transform: scale(1.04);
 }
 
@@ -266,9 +267,8 @@ body,
 }
 
 .hud-corner.is-selected {
-  background: var(--color-panel);
   color: var(--color-accent);
-  border-color: var(--color-accent);
+  background: #e4ecfa;
   transform: scale(1);
   transition-duration: var(--motion-hud-select);
 }
@@ -406,8 +406,8 @@ body,
   max-width: calc(100vw - 2rem);
   padding: 0.55rem 1rem 0.55rem 0.85rem;
   border-radius: 999px;
-  border: 1px solid var(--color-panel-line);
-  background: #ffffff;
+  border: none; /* 외곽선 금지 */
+  background: var(--color-panel); /* 흰 배경에 묻히지 않게 */
   box-shadow: 0 2px 6px var(--color-shadow);
   color: var(--color-ink);
   font-size: 0.92rem;
@@ -539,7 +539,7 @@ body,
   --orb-size: 54px;
   --orbit-r: 94px;
   --dock-bottom: 26px;
-  --ring-track: #e3ebf7;
+  --ring-track: #d5dde9;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -615,7 +615,7 @@ body.is-gesture .dock * {
   left: 50%;
   top: 50%;
   border-radius: 50%;
-  border: 1px solid var(--color-panel-line);
+  border: none; /* 외곽선 금지 (BRIEF 확정) — 면 색과 그림자로만 구분 */
   background: #ffffff;
   box-shadow: 0 3px 12px var(--color-shadow);
   color: var(--color-ink);
@@ -702,9 +702,8 @@ body.is-gesture .dock * {
   inset: -6px;
   border-radius: 50%;
 }
-.orb:hover { border-color: rgba(30, 111, 255, 0.4); }
 .orb.is-selected {
-  border-color: var(--color-accent);
+  background: #e4ecfa;
   background: #f2f7ff;
 }
 .orb-icon {
@@ -774,7 +773,7 @@ body.is-gesture .dock * {
   padding: 0.45rem 0.95rem;
   border-radius: 999px;
   background: var(--color-panel);
-  border: 1px solid var(--color-panel-line);
+  border: none; /* 외곽선 금지 */
   box-shadow: 0 2px 8px var(--color-shadow);
   color: var(--color-ink);
   font-size: 0.85rem;
@@ -805,7 +804,7 @@ body.is-gesture .dock * {
   --orb-blue: var(--color-accent);
   --orb-blue-hover: #3a82ff;
   --orb-blue-on: #1257d6;
-  --core-tint: #eef4ff;
+  --core-tint: #eff2f7; /* 2026-12-05: 흰 배경에서 보이도록 약간 회색 */
 }
 @media (max-width: 640px), (max-height: 520px) {
   :root {
@@ -821,6 +820,7 @@ body.is-gesture .dock * {
 }
 
 .core {
+  /* 외곽선 금지 — 흰 배경에서 보이는 건 '약간 회색' 면 색이 맡는다 */
   border: none;
   box-shadow: none;
   background: var(--core-tint);
@@ -846,7 +846,7 @@ body.is-gesture .dock * {
   stroke-width: 4.5;
   stroke-linecap: round;
 }
-.arc-track { stroke: #d6e4fb; }
+.arc-track { stroke: #ccd5e2; } /* 2026-12-05: 흰 배경에서 보이도록 회색조 */
 .arc-fill {
   stroke: var(--color-accent);
   stroke-dasharray: 0 100;
@@ -895,7 +895,7 @@ body.is-gesture .dock * {
 .core-road {
   display: flex;
   align-items: baseline;
-  gap: 4px;
+  gap: 3px;
   margin-top: calc(var(--core-size) * 0.04);
   line-height: 1;
 }
@@ -915,7 +915,181 @@ body.is-gesture .dock * {
   animation: orb-bump 320ms var(--motion-ease);
 }
 .core .arc-fill { transition: stroke-dasharray 300ms linear; }
-.core.is-full .arc-fill { stroke: #7fa8f0; }
+.core.is-full .arc-fill { stroke: #6f7b8a; } /* 회색 계열 유지 — 깜빡임 없이 색만 진하게 */
+
+/* ── 2026-12-05: 큰 원 토글 (도로 ↔ 도면) + 변환 슬라이더 — ECONOMY.md 1.2 ── */
+
+/* 모드 아이콘 (2026-12-05 사용자 일러스트).
+ * 게이지 안에 두면 숫자와 자리를 다툰다 → 큰 원 **밖**, 궤도와 큰 원 사이 띠의 왼쪽 위 대각선(-45°)에 둔다.
+ * 반지름은 큰 원 가장자리에서 궤도 쪽으로 35% 지점 — 양쪽 어디에도 닿지 않는다. */
+.core-kind {
+  --kind-r: calc(var(--core-size) * 0.5 + (var(--orbit-r) - var(--core-size) * 0.5) * 0.35);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--core-size) * 0.14);
+  height: calc(var(--core-size) * 0.14);
+  transform: translate(-50%, -50%)
+    translate(calc(var(--kind-r) * -0.7071), calc(var(--kind-r) * -0.7071));
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  pointer-events: none;
+}
+.core-kind.is-road {
+  background-image: url("./icon-road.png");
+}
+.core-kind.is-bp {
+  background-image: url("./icon-blueprint.png");
+}
+
+/* 꽉 찬 표시는 **깜빡이지 않는다**(2026-12-05 사용자). 색만 한 단계 진해지고,
+ * 알림은 토스트가 한 번 띄운다(economy.js). */
+
+/* 변환 슬라이더: 반원 위에 겹치는 두 번째 호 */
+.arc-conv {
+  fill: none;
+  stroke: var(--color-accent); /* 충전 게이지와 같은 색 — 진한 색 쓰지 않는다 */
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-dasharray: 0 100;
+  opacity: 0;
+  transition: opacity var(--motion-hud-select) var(--motion-ease);
+}
+.core.is-converting .arc-conv { opacity: 1; }
+.core.is-converting .arc-fill { opacity: 0.25; animation: none; }
+
+/* 도면 모드에서는 **충전 게이지가 차는 게 보이면 안 된다** (2026-12-05 사용자).
+ * 돌려서 변환할 때만 같은 호가 눈금 레일로 나타난다. */
+.core.mode-bp .arc-fill {
+  opacity: 0;
+}
+/* 트랙(빈 레일)은 남겨 둔다 — 여기를 돌릴 수 있다는 유일한 표시다.
+ * 요구는 "게이지가 **차는 게**" 보이지 않는 것이므로 빈 레일은 괜찮다. */
+.core.mode-bp .arc-track {
+  opacity: 0.8;
+}
+.core.mode-bp.is-converting .arc-track {
+  opacity: 1;
+}
+
+/* ───── 모드별 색 (2026-12-05 사용자): 도로 = 회색, 도면 = 파랑.
+ * 단색으로 딱딱 끊긴다 — 그라데이션도, 색이 번지는 전환도 쓰지 않는다. ───── */
+
+/* 도로 모드 = 회색 계열 */
+.core {
+  background: #eceff4;
+}
+.core .arc-track {
+  stroke: #d2d8e0;
+}
+.core .arc-fill {
+  stroke: #8d98a8;
+}
+.core .core-road .core-num {
+  color: #3f4854;
+}
+.core .core-max {
+  color: #98a1ae;
+}
+
+/* 도면 모드 = 파랑 계열 */
+.core.mode-bp {
+  background: #e6edfb;
+}
+.core.mode-bp .arc-track {
+  stroke: #c2d3f4;
+}
+.core.mode-bp .arc-conv {
+  stroke: var(--color-accent);
+}
+.core.mode-bp .core-road .core-num {
+  color: var(--color-accent);
+}
+.core.mode-bp .core-max {
+  color: #7fa0dc;
+}
+
+/* 도면 모드: 분모가 없으니 숫자를 가운데로 */
+.core.mode-bp .core-road { gap: 0; }
+.core.mode-bp .core-num { color: var(--color-accent); }
+
+/* ───── "변환하시겠습니까?" — 궤도가 2개씩 벌어진 자리에 뜨는 직사각형 패널 ───── */
+.ask-panel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  /* 도크 원점 = 궤도 중심. 패널 아래변을 궤도 위쪽 바로 밖에 둔다 */
+  /* 궤도 중심 기준 들어올림. 큰 원 윗변(= -core-size/2) 바로 위에 앉는다. */
+  --ask-lift: calc(var(--orbit-r) * 0.72);
+  transform: translate(-50%, -100%) translateY(calc(-1 * var(--ask-lift) + 8px)) scale(0.96);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 11px; /* 직사각형 — 알약 아님 */
+  background: var(--color-panel);
+  border: none; /* 외곽선 금지 */
+  box-shadow: 0 5px 16px var(--color-shadow);
+  pointer-events: auto;
+  opacity: 0;
+  transition:
+    opacity 180ms var(--motion-ease),
+    transform 180ms var(--motion-ease);
+}
+.ask-panel.is-in {
+  opacity: 1;
+  transform: translate(-50%, -100%) translateY(calc(-1 * var(--ask-lift))) scale(1);
+}
+.ask-text {
+  margin: 0;
+  text-align: center;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+.ask-row {
+  display: flex;
+  gap: 6px;
+}
+/* 가로로 긴 직사각형 버튼 */
+.ask-btn {
+  flex: 1 1 0;
+  min-width: 64px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: none; /* 외곽선 금지 */
+  background: #ffffff;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: var(--cursor-hud);
+  transition:
+    background-color var(--motion-hud-select) var(--motion-ease),
+    transform var(--motion-button) var(--motion-ease);
+}
+.ask-btn:active {
+  transform: scale(0.98);
+}
+.ask-btn:focus { outline: none; }
+.ask-btn:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+.ask-btn.ask-no:hover {
+  background: #f1f5fc;
+}
+.ask-btn.ask-yes {
+  background: var(--color-accent);
+  color: #ffffff;
+  border-color: transparent;
+}
+.ask-btn.ask-yes:hover {
+  background: var(--orb-blue-hover, var(--color-accent));
+}
 
 /* 모바일: 작은 폰에서 도크·글자 크기 축소, 주소창 변화에도 화면 꽉 채움 */
 html,
